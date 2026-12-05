@@ -1,0 +1,2 @@
+# meshdashboard
+plugin dashboard meshcentral
