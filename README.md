@@ -15,6 +15,13 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
    dán URL: `https://raw.githubusercontent.com/<user>/MeshCentral-ITDashboard/main/config.json`
 4. Bật plugin, mở trang: `https://<tên-miền>/pluginadmin.ashx?pin=itdashboard&user=1`
    (cũng có nút nổi "Bảng điều khiển IT" ở góc dưới bên phải giao diện MeshCentral).
+   Nút này **kéo thả được đến vị trí tùy ý** (vị trí được nhớ theo trình duyệt); bấm đúp để đưa về góc phải dưới; Alt + phím mũi tên (giữ thêm Shift để dịch xa hơn) để di chuyển bằng bàn phím.
+
+## Trạng thái hiển thị
+- **Bảo mật** tách 3 trạng thái: *An toàn* (đã kiểm tra, đạt), *Cảnh báo* (có vấn đề), *Chưa kiểm tra* (chưa thu thập được dữ liệu, không coi là bình thường). Linux/macOS hiển thị *Không áp dụng*.
+- **Agent**: phiên bản 0/trống hiển thị *Chưa xác định*; bản thấp hơn bản cao nhất trong hệ thống được đánh dấu *cũ*.
+- **Offline**: hiển thị *Offline 15 phút / 3 giờ / 2 ngày* hoặc *Chưa xác định lần kết nối cuối*.
+- **Hệ điều hành**: thống kê Windows / Linux / tỷ lệ Linux / Linux Mint / Linux chưa kết nối (theo dõi tiến độ chuyển đổi).
 
 ## Cấu hình tùy chọn
 

@@ -33,7 +33,7 @@ module.exports.itdashboard = function (parent) {
             a.href = 'pluginadmin.ashx?pin=itdashboard&user=1';
             a.target = '_blank';
             a.rel = 'noopener';
-            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí.';
+            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí. Bấm đúp để đưa về góc dưới bên phải.';
             a.textContent = 'Bảng điều khiển IT';
             a.draggable = false;
             a.style.cssText = 'position:fixed;z-index:1000;padding:8px 14px;border-radius:6px;background:#1d5f8c;color:#fff;' +
@@ -93,7 +93,27 @@ module.exports.itdashboard = function (parent) {
             a.addEventListener('click', function (e) {
                 if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
             });
-            window.addEventListener('resize', function () { if (a.style.left) clamp(); });
+            // Bấm đúp: đưa nút về góc dưới bên phải và xóa vị trí đã lưu
+            a.addEventListener('dblclick', function (e) {
+                e.preventDefault();
+                a.style.left = 'auto'; a.style.top = 'auto';
+                a.style.right = '16px'; a.style.bottom = '16px';
+                try { localStorage.removeItem(KEY); } catch (ignore) { }
+            });
+            // Bàn phím: Alt + phím mũi tên để dịch nút (Shift = bước lớn)
+            a.addEventListener('keydown', function (e) {
+                if (!e.altKey) return;
+                var step = e.shiftKey ? 80 : 20, r = a.getBoundingClientRect(), x = r.left, y = r.top;
+                if (e.key === 'ArrowLeft') x -= step; else if (e.key === 'ArrowRight') x += step;
+                else if (e.key === 'ArrowUp') y -= step; else if (e.key === 'ArrowDown') y += step;
+                else return;
+                e.preventDefault();
+                a.style.left = x + 'px'; a.style.top = y + 'px'; a.style.right = 'auto'; a.style.bottom = 'auto';
+                clamp();
+                r = a.getBoundingClientRect();
+                try { localStorage.setItem(KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (ignore) { }
+            });
+            window.addEventListener('resize', function () { if (a.style.left && a.style.left !== 'auto') clamp(); });
         } catch (e) { }
     };
 
@@ -129,6 +149,27 @@ module.exports.itdashboard = function (parent) {
         } catch (e) { /* không ghi được thì bỏ qua, dashboard vẫn chạy */ }
     }
 
+    // ---- Thời điểm kết nối cuối: MeshCentral lưu trong bản ghi 'lastconnect' (_id = 'lc' + nodeid) ----
+    // Chỉ là bổ sung: lỗi thì bỏ qua, dashboard vẫn chạy với dữ liệu sẵn có.
+    function attachLastConnect(nodes, next) {
+        var done = false;
+        function go(docs) {
+            if (done) return; done = true;
+            try {
+                var map = {};
+                (Array.isArray(docs) ? docs : []).forEach(function (d) { if (d && d._id && d.time) map[String(d._id).substring(2)] = Number(d.time) || 0; });
+                nodes.forEach(function (n) { if (n && n._id && !n.lastconnect && map[n._id]) n.lastconnect = map[n._id]; });
+            } catch (e) { }
+            next();
+        }
+        try {
+            var db = obj.meshServer.db;
+            if (!db || typeof db.GetAllType !== 'function') return go(null);
+            var r = db.GetAllType('lastconnect', function (err, docs) { go(err ? null : docs); });
+            if (r && typeof r.then === 'function') r.then(go, function () { go(null); });
+        } catch (e) { go(null); }
+    }
+
     // ---- Đọc thiết bị từ database (cache 15 giây) ----
     var cache = { t: 0, nodes: null };
     function loadNodes(force, cb) {
@@ -139,8 +180,10 @@ module.exports.itdashboard = function (parent) {
             if (done) return; done = true;
             if (err) return cb(err);
             if (!Array.isArray(docs)) docs = [];
-            cache = { t: Date.now(), nodes: docs };
-            cb(null, docs);
+            attachLastConnect(docs, function () {
+                cache = { t: Date.now(), nodes: docs };
+                cb(null, docs);
+            });
         }
         try {
             if (!db || typeof db.GetAllType !== 'function') return finish(new Error('Không đọc được database của MeshCentral'));
@@ -180,24 +223,29 @@ module.exports.itdashboard = function (parent) {
     }
 
     // ---- Phân loại hệ điều hành ----
+    // fam: windows | linux | mac | other (dùng cho thống kê tiến độ chuyển Windows -> Linux Mint)
     function classifyOS(desc) {
         var d = String(desc || '').toLowerCase(), m;
-        if (!d) return { name: 'Không rõ', eol: false };
+        if (!d) return { name: 'Không rõ', eol: false, fam: 'other' };
         if (d.indexOf('windows') >= 0) {
             if (/server/.test(d)) {
                 m = d.match(/(20\d\d)/);
                 var y = m ? Number(m[1]) : 0;
-                return { name: 'Windows Server' + (m ? ' ' + m[1] : ''), eol: (y > 0 && y <= 2012) };
+                return { name: 'Windows Server' + (m ? ' ' + m[1] : ''), eol: (y > 0 && y <= 2012), fam: 'windows' };
             }
-            if (/windows 11/.test(d)) return { name: 'Windows 11', eol: false };
-            if (/windows 10/.test(d)) return { name: 'Windows 10', eol: !/ltsc|ltsb|iot/.test(d) };
+            if (/windows 11/.test(d)) return { name: 'Windows 11', eol: false, fam: 'windows' };
+            if (/windows 10/.test(d)) return { name: 'Windows 10', eol: !/ltsc|ltsb|iot/.test(d), fam: 'windows' };
             m = d.match(/windows (xp|vista|7|8\.1|8)/);
-            if (m) return { name: 'Windows ' + m[1], eol: true };
-            return { name: 'Windows (khác)', eol: false };
+            if (m) return { name: 'Windows ' + m[1], eol: true, fam: 'windows' };
+            return { name: 'Windows (khác)', eol: false, fam: 'windows' };
         }
-        if (/mac|darwin/.test(d)) return { name: 'macOS', eol: false };
-        if (/linux|ubuntu|debian|centos|red hat|rhel|fedora|rocky|alma|suse/.test(d)) return { name: 'Linux', eol: false };
-        return { name: 'Khác', eol: false };
+        if (/mac|darwin/.test(d)) return { name: 'macOS', eol: false, fam: 'mac' };
+        if (/linux mint|linuxmint/.test(d)) {
+            m = d.match(/(\d+(?:\.\d+)?)/);
+            return { name: 'Linux Mint' + (m ? ' ' + m[1] : ''), eol: false, fam: 'linux', mint: true };
+        }
+        if (/linux|ubuntu|debian|centos|red hat|rhel|fedora|rocky|alma|suse/.test(d)) return { name: 'Linux', eol: false, fam: 'linux' };
+        return { name: 'Khác', eol: false, fam: 'other' };
     }
 
     function wscState(v) { return v == null ? 'unknown' : (String(v).toUpperCase() === 'OK' ? 'ok' : 'bad'); }
@@ -258,17 +306,18 @@ module.exports.itdashboard = function (parent) {
             }
             var os = classifyOS(n.osdesc), st = state.since[n._id], sec = null;
             if (n.wsc && typeof n.wsc === 'object') sec = { av: wscState(n.wsc.antiVirus), fw: wscState(n.wsc.firewall), up: wscState(n.wsc.autoUpdate) };
+            var agv = Number(n.agent && n.agent.ver); // 0 hoặc thiếu = chưa lấy được phiên bản thực tế
             devices.push({
                 id: String(n._id).split('/').pop(),
                 name: n.name || n.host || '(không tên)',
                 g: gIndex[n.meshid],
                 kind: info.kind,
                 on: info.online,
-                os: os.name, osdesc: n.osdesc || '', eol: os.eol,
+                os: os.name, osdesc: n.osdesc || '', eol: os.eol, fam: os.fam,
                 ip: n.ip || (n.lastaddr ? String(n.lastaddr).replace(/:\d+$/, '') : ''),
                 last: n.lastconnect || 0,
                 since: (st && st[0] === 0 && st[1] > 0) ? st[1] : 0,
-                ag: (n.agent && n.agent.ver != null) ? n.agent.ver : null,
+                ag: (isFinite(agv) && agv > 0) ? agv : null,
                 sec: sec,
                 tags: Array.isArray(n.tags) ? n.tags : []
             });
