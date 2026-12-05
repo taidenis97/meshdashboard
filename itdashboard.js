@@ -365,7 +365,6 @@ module.exports.itdashboard = function (parent) {
                 ag: (isFinite(agv) && agv > 0) ? agv : null,
                 agd: isFinite(agd) ? agd : 0, agc: agc,
                 lan: n._lan || [],
-                users: usersOf(n),
                 desc: n.desc ? String(n.desc) : '',
                 aid: (n.agent && n.agent.id != null) ? n.agent.id : null, // loại agent theo nền tảng/kiến trúc
                 sec: sec,
@@ -378,14 +377,6 @@ module.exports.itdashboard = function (parent) {
             isAdmin: full, groups: groups, devices: devices,
             history: full ? state.hist : null
         };
-    }
-
-    // Người dùng đang đăng nhập trên máy (MeshCentral lưu ở lusers hoặc users tùy phiên bản)
-    function usersOf(n) {
-        var u = n.lusers != null ? n.lusers : n.users;
-        if (u == null || u === '') return [];
-        if (!Array.isArray(u)) u = [u];
-        return u.map(function (x) { return String(x); }).filter(Boolean).slice(0, 5);
     }
 
     var page = null;

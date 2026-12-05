@@ -21,15 +21,9 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 - **Bảo mật** tách 3 trạng thái: *Đạt kiểm tra cơ bản* (Antivirus, Tường lửa, Cập nhật đều OK qua Windows Security Center; chưa gồm bản vá, EDR, BitLocker), *Cảnh báo* (có vấn đề), *Chưa kiểm tra* (chưa thu thập được dữ liệu, không coi là bình thường). Linux/macOS hiển thị *Không áp dụng*.
 - **Agent**: phiên bản 0/trống hiển thị *Chưa xác định*; bản thấp hơn bản cao nhất trong hệ thống được đánh dấu *cũ*.
 - **Offline**: hiển thị *Offline 15 phút / 3 giờ / 2 ngày* hoặc *Chưa xác định lần kết nối cuối*.
-- **Hệ điều hành**: một thanh tiến độ chuyển sang Linux (Windows / Linux / số máy Linux offline) và bảng số máy theo từng phiên bản hệ điều hành.
+- **Hệ điều hành**: một thanh tỷ lệ Linux / Windows (Windows / Linux / số máy Linux offline) và bảng số máy theo từng phiên bản hệ điều hành.
 
-- **IP / người dùng:** cột IP hiện IP nội bộ (nếu MeshCentral có) kèm IP public rút gọn; có thêm cột người dùng đang đăng nhập và ghi chú (Description) của thiết bị. Nếu trống, mở `...&debug=1` để xem MeshCentral thực sự lưu gì.
-
-## Gán người dùng bằng Tags
-Trong MeshCentral: mở thiết bị → tab **General** → biểu tượng bút chì cạnh tên máy → ô **Tags**.
-- Thẻ dạng `user:Nguyễn Văn A` (hoặc `nd:Nguyễn Văn A`) hiển thị là **người dùng** (nhãn viền xanh).
-- Thẻ khác (ví dụ `Kế toán`, `Tầng 2`) hiển thị là thẻ thường.
-- Cột **Người dùng / Thẻ** hiện cả hai; có bộ lọc theo thẻ và ô tìm kiếm cũng tìm được theo thẻ.
+- **IP:** cột IP hiện IP nội bộ (nếu MeshCentral có) kèm IP public rút gọn. Ghi chú (Description) của thiết bị hiện ngay dưới tên máy.
 
 ## Cấu hình tùy chọn
 
