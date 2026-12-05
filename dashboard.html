@@ -89,7 +89,7 @@ svg.chart{width:100%;height:auto;display:block}
 .filters input[type=search]{min-width:220px}
 .filters label{display:inline-flex;align-items:center;gap:6px}
 .scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:860px}
+table{width:100%;border-collapse:collapse;min-width:1000px}
 th,td{text-align:left;padding:7px 10px;border-top:1px solid var(--line);vertical-align:top}
 th{font-weight:600;color:var(--ink2);white-space:nowrap;border-top:0;border-bottom:1px solid var(--line)}
 th button{all:unset;cursor:pointer;font-weight:600}
@@ -174,14 +174,14 @@ td.st .dot{margin-right:6px}
       <select id="fGroup" aria-label="Lọc theo nhóm"></select>
       <select id="fSec" aria-label="Lọc theo bảo mật">
         <option value="all">Mọi trạng thái bảo mật</option><option value="warn">Bảo mật: Cảnh báo</option>
-        <option value="unknown">Bảo mật: Chưa kiểm tra</option><option value="ok">Bảo mật: An toàn</option>
+        <option value="unknown">Bảo mật: Chưa kiểm tra</option><option value="ok">Bảo mật: Đạt kiểm tra cơ bản</option>
       </select>
       <select id="fFam" aria-label="Lọc theo họ hệ điều hành">
         <option value="all">Mọi hệ điều hành</option><option value="windows">Windows</option>
         <option value="linux">Linux</option><option value="mac">macOS</option>
       </select>
-      <label><input id="fAg" type="checkbox"> Agent cũ / chưa rõ</label>
-      <label><input id="fEol" type="checkbox"> OS hết hỗ trợ</label>
+      <label><input id="fAg" type="checkbox"> <span id="lAg">Agent cũ / chưa rõ</span></label>
+      <label><input id="fEol" type="checkbox"> <span id="lEol">OS hết hỗ trợ</span></label>
       <span id="count" class="muted"></span>
     </div>
     <div class="scroll">
@@ -239,6 +239,12 @@ function fmtDur(ms) {
   return Math.floor(hr / 24) + ' ngày';
 }
 function fmtTime(t) { return t ? new Date(t).toLocaleString('vi-VN') : '—'; }
+function shortIp(ip) {
+  if (!ip) return '';
+  if (ip.indexOf(':') < 0 || ip.length <= 22) return ip;
+  var p = ip.split(':').filter(Boolean);
+  return p.slice(0, 2).join(':') + ':…:' + p[p.length - 1];
+}
 function link(d) { return './?viewmode=10&gotonode=' + encodeURIComponent(d.id); }
 
 var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent' };
@@ -331,10 +337,10 @@ function renderKpis() {
     { n: c.on, dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
     { n: c.off, dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
     { n: c.offlong, dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
-    { n: c.sec, l: 'Bảo mật: Cảnh báo', s: c.secOk + ' máy an toàn', f: { sec: 'warn' } },
-    { n: c.secUnk, l: 'Bảo mật: Chưa kiểm tra', s: 'chưa có dữ liệu Security Center', f: { sec: 'unknown' } },
+    { n: c.sec, l: 'Bảo mật: Cảnh báo', s: c.secOk + ' máy đạt kiểm tra cơ bản', f: { sec: 'warn' } },
+    { n: c.secUnk, l: 'Bảo mật: Chưa kiểm tra', s: c.secUnk ? 'chưa có dữ liệu Security Center' : 'mọi máy Windows đã có dữ liệu', f: { sec: 'unknown' } },
     { n: c.eol, l: 'OS hết hỗ trợ', s: 'cần lên kế hoạch nâng cấp', f: { eol: true } },
-    { n: c.agOld, l: 'Agent bản cũ', s: c.agUnk ? c.agUnk + ' máy chưa xác định phiên bản' : 'so sánh theo từng nền tảng', f: { ag: true } }
+    { n: c.agBad, l: 'Agent cần chú ý', s: c.agOld + ' bản cũ · ' + c.agUnk + ' chưa rõ phiên bản', f: { ag: true } }
   ];
   clear(box);
   items.forEach(function (it) {
@@ -461,7 +467,7 @@ function renderAttention() {
   })));
   if (list.length > 10) box.append(h('p', { class: 'note' }, h('button', { type: 'button', text: 'Xem cả ' + list.length + ' thiết bị trong bảng', onclick: function () { setFilters(cur[3]); } })));
   if (S.tab === 'eol') box.append(h('p', { class: 'note', text: 'Windows 10 bị tính là hết hỗ trợ từ 14/10/2025, trừ bản LTSC hoặc máy đã mua gia hạn bảo mật (ESU).' }));
-  if (S.tab === 'sec' || S.tab === 'secunk') box.append(h('p', { class: 'note', text: 'Chỉ áp dụng cho máy Windows báo trạng thái Windows Security Center. Máy chưa thu thập được dữ liệu không được coi là an toàn.' }));
+  if (S.tab === 'sec' || S.tab === 'secunk') box.append(h('p', { class: 'note', text: 'Chỉ áp dụng cho máy Windows báo trạng thái Windows Security Center. “Đạt kiểm tra cơ bản” chỉ nghĩa là Antivirus, Tường lửa, Cập nhật đều OK; chưa gồm bản vá, EDR, BitLocker. Máy chưa có dữ liệu không được coi là an toàn.' }));
   if (S.tab === 'ag') box.append(h('p', { class: 'note', text: 'Agent cũ = thấp hơn phiên bản cao nhất đang có. Phiên bản 0 hoặc trống là chưa xác định (không tính là cũ).' }));
 }
 
@@ -506,7 +512,7 @@ function renderDistributions() {
     h('div', { class: 'sub', text: sub }));
 }
 
-var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['ip', 'IP'], ['time', 'Thời gian'], ['agent', 'Agent'], ['sec', 'Bảo mật']];
+var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['ip', 'IP'], ['user', 'Người dùng'], ['time', 'Thời gian'], ['agent', 'Agent'], ['sec', 'Bảo mật']];
 function renderHead() {
   var tr = $('thead'); clear(tr);
   COLS.forEach(function (c) {
@@ -522,7 +528,8 @@ function sortVal(x, k) {
     case 'name': return x.name.toLowerCase();
     case 'group': return x.group.toLowerCase();
     case 'os': return x.os.toLowerCase();
-    case 'ip': return x.ip;
+    case 'ip': return (x.lan && x.lan[0]) || x.ip;
+    case 'user': return x.users.join(', ').toLowerCase();
     case 'time': return x.cls === 'on' ? 0 : -(x.offFor || 0);
     case 'agent': return x.agv == null ? -1 : x.agv;
     case 'sec': return ({ warn: 0, unknown: 1, ok: 2, na: 3 })[x.secState];
@@ -540,7 +547,7 @@ function renderTable() {
     if (S.ag && !(x.agOld || x.agUnknown)) return false;
     if (S.eol && !x.eol) return false;
     if (S.q) {
-      var hay = (x.name + ' ' + x.ip + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
+      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + x.users.join(' ') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
       if (hay.indexOf(S.q) < 0) return false;
     }
     return true;
@@ -560,23 +567,28 @@ function renderTable() {
     var sec;
     if (x.secState === 'warn') sec = h('span', { class: 'sec-warn', text: 'Cảnh báo: ' + x.bad.join(', ') });
     else if (x.secState === 'unknown') sec = h('span', { class: 'sec-unk', title: 'Chưa kiểm tra: ' + x.unk.join(', '), text: 'Chưa kiểm tra' });
-    else if (x.secState === 'ok') sec = h('span', { class: 'sec-ok', text: 'An toàn' });
+    else if (x.secState === 'ok') sec = h('span', { title: 'Chỉ dựa trên Windows Security Center: Antivirus, Tường lửa, Cập nhật tự động. Chưa kiểm tra bản vá, EDR, BitLocker.' },
+      h('span', { class: 'sec-ok', text: 'Đạt kiểm tra cơ bản' }), x.eol ? h('span', { class: 'sec-unk', text: ' · OS hết hỗ trợ' }) : null,
+      h('div', { class: 'muted', style: 'font-size:12px', text: 'AV · Tường lửa · Cập nhật' }));
     else sec = h('span', { class: 'muted', text: 'Không áp dụng' });
     body.append(h('tr', null,
       h('td', { class: 'st' }, h('span', { class: 'dot ' + x.cls }), STATUS_TEXT[x.cls]),
-      h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name })),
+      h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
       h('td', { text: x.group }),
       h('td', { title: x.osdesc, text: x.os }),
-      h('td', { text: x.ip || '—' }),
+      h('td', { title: 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') },
+        x.lan.length ? h('div', { text: x.lan[0] }) : null,
+        h('div', { class: x.lan.length ? 'muted' : '', style: x.lan.length ? 'font-size:12px' : '', text: x.ip ? (x.lan.length ? 'public ' : '') + shortIp(x.ip) : (x.lan.length ? '' : '—') })),
+      h('td', { text: x.users.length ? x.users.join(', ') : '—' }),
       h('td', null, time),
       h('td', { title: x.agc || '', class: x.agOld ? 'sec-unk' : (x.agUnknown ? 'muted' : '') , text: x.kind === 'agent' ? x.agLabel + (x.agOld ? ' (cũ)' : '') : '—' }),
       h('td', null, sec)));
   });
-  $('count').textContent = rows.length + ' thiết bị';
+  $('count').textContent = 'Đang hiển thị ' + rows.length + '/' + S.devs.length + ' thiết bị';
   $('tnote').textContent = rows.length > LIMIT ? 'Đang hiển thị ' + LIMIT + ' dòng đầu. Dùng ô tìm kiếm hoặc bộ lọc để thu hẹp.' : (rows.length ? '' : 'Không có thiết bị khớp bộ lọc.');
 }
 
-function renderAll() { renderKpis(); renderFleet(); renderTrend(); renderAttention(); renderDistributions(); renderHead(); renderTable(); }
+function renderAll() { var cc = counts(); $('lAg').textContent = 'Agent cũ / chưa rõ (' + cc.agBad + ')'; $('lEol').textContent = 'OS hết hỗ trợ (' + cc.eol + ')';  renderKpis(); renderFleet(); renderTrend(); renderAttention(); renderDistributions(); renderHead(); renderTable(); }
 
 // ---------- tải dữ liệu ----------
 function showError(text) { var e = $('error'); e.textContent = text; e.hidden = false; }

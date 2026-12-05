@@ -170,6 +170,46 @@ module.exports.itdashboard = function (parent) {
         } catch (e) { go(null); }
     }
 
+    // ---- IP nội bộ (LAN): MeshCentral lưu thông tin card mạng trong bản ghi 'ifinfo' (_id = 'if' + nodeid) ----
+    // Quét tổng quát mọi mảng {address: 'x.x.x.x'} nên không phụ thuộc định dạng netif/netif2. Lỗi thì bỏ qua.
+    function lanRank(a) { return /^192\.168\./.test(a) ? 0 : (/^10\./.test(a) ? 1 : (/^172\.(1[6-9]|2\d|3[01])\./.test(a) ? 3 : 2)); }
+    function extractLan(doc) {
+        var out = [];
+        function walk(v, depth) {
+            if (!v || depth > 4) return;
+            if (Array.isArray(v)) {
+                v.forEach(function (e) {
+                    if (e && typeof e === 'object' && typeof e.address === 'string') {
+                        var a = e.address;
+                        if (/^(\d{1,3}\.){3}\d{1,3}$/.test(a) && !/^(127\.|169\.254\.|0\.)/.test(a) && out.indexOf(a) < 0) out.push(a);
+                    } else walk(e, depth + 1);
+                });
+            } else if (typeof v === 'object') {
+                Object.keys(v).forEach(function (k) { walk(v[k], depth + 1); });
+            }
+        }
+        walk(doc.netif2 || doc.netif, 0);
+        return out.sort(function (x, y) { return lanRank(x) - lanRank(y); }).slice(0, 4);
+    }
+    function attachNetInfo(nodes, next) {
+        var done = false;
+        function go(docs) {
+            if (done) return; done = true;
+            try {
+                var map = {};
+                (Array.isArray(docs) ? docs : []).forEach(function (d) { if (d && d._id) map[String(d._id).substring(2)] = extractLan(d); });
+                nodes.forEach(function (n) { if (n && n._id && map[n._id]) n._lan = map[n._id]; });
+            } catch (e) { }
+            next();
+        }
+        try {
+            var db = obj.meshServer.db;
+            if (!db || typeof db.GetAllType !== 'function') return go(null);
+            var r = db.GetAllType('ifinfo', function (err, docs) { go(err ? null : docs); });
+            if (r && typeof r.then === 'function') r.then(go, function () { go(null); });
+        } catch (e) { go(null); }
+    }
+
     // ---- Đọc thiết bị từ database (cache 15 giây) ----
     var cache = { t: 0, nodes: null };
     function loadNodes(force, cb) {
@@ -181,8 +221,10 @@ module.exports.itdashboard = function (parent) {
             if (err) return cb(err);
             if (!Array.isArray(docs)) docs = [];
             attachLastConnect(docs, function () {
-                cache = { t: Date.now(), nodes: docs };
-                cb(null, docs);
+                attachNetInfo(docs, function () {
+                    cache = { t: Date.now(), nodes: docs };
+                    cb(null, docs);
+                });
             });
         }
         try {
@@ -322,6 +364,9 @@ module.exports.itdashboard = function (parent) {
                 since: (st && st[0] === 0 && st[1] > 0) ? st[1] : 0,
                 ag: (isFinite(agv) && agv > 0) ? agv : null,
                 agd: isFinite(agd) ? agd : 0, agc: agc,
+                lan: n._lan || [],
+                users: usersOf(n),
+                desc: n.desc ? String(n.desc) : '',
                 aid: (n.agent && n.agent.id != null) ? n.agent.id : null, // loại agent theo nền tảng/kiến trúc
                 sec: sec,
                 tags: Array.isArray(n.tags) ? n.tags : []
@@ -333,6 +378,14 @@ module.exports.itdashboard = function (parent) {
             isAdmin: full, groups: groups, devices: devices,
             history: full ? state.hist : null
         };
+    }
+
+    // Người dùng đang đăng nhập trên máy (MeshCentral lưu ở lusers hoặc users tùy phiên bản)
+    function usersOf(n) {
+        var u = n.lusers != null ? n.lusers : n.users;
+        if (u == null || u === '') return [];
+        if (!Array.isArray(u)) u = [u];
+        return u.map(function (x) { return String(x); }).filter(Boolean).slice(0, 5);
     }
 
     var page = null;
@@ -362,7 +415,7 @@ module.exports.itdashboard = function (parent) {
                     res.json(nodes.filter(function (n) { return n && n._id; }).map(function (n) {
                         var live = null;
                         try { var w = wsa[n._id]; if (w) live = { agentInfo: w.agentInfo || null, agentCoreInfo: w.agentCoreInfo || null }; } catch (e) { }
-                        return { name: n.name, osdesc: n.osdesc, agent: n.agent || null, wsc: n.wsc || null, lastconnect: n.lastconnect || null, live: live };
+                        return { name: n.name, osdesc: n.osdesc, desc: n.desc || null, lusers: n.lusers || null, users: n.users || null, lan: n._lan || null, agent: n.agent || null, wsc: n.wsc || null, lastconnect: n.lastconnect || null, live: live };
                     }));
                 });
             }
