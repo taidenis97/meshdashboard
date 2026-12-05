@@ -21,7 +21,7 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 - **Bảo mật** tách 3 trạng thái: *An toàn* (đã kiểm tra, đạt), *Cảnh báo* (có vấn đề), *Chưa kiểm tra* (chưa thu thập được dữ liệu, không coi là bình thường). Linux/macOS hiển thị *Không áp dụng*.
 - **Agent**: phiên bản 0/trống hiển thị *Chưa xác định*; bản thấp hơn bản cao nhất trong hệ thống được đánh dấu *cũ*.
 - **Offline**: hiển thị *Offline 15 phút / 3 giờ / 2 ngày* hoặc *Chưa xác định lần kết nối cuối*.
-- **Hệ điều hành**: thống kê Windows / Linux / tỷ lệ Linux / Linux Mint / Linux chưa kết nối (theo dõi tiến độ chuyển đổi).
+- **Hệ điều hành**: một thanh tiến độ chuyển sang Linux (Windows / Linux / số máy Linux offline) và bảng số máy theo từng phiên bản hệ điều hành.
 
 ## Cấu hình tùy chọn
 

@@ -307,6 +307,9 @@ module.exports.itdashboard = function (parent) {
             var os = classifyOS(n.osdesc), st = state.since[n._id], sec = null;
             if (n.wsc && typeof n.wsc === 'object') sec = { av: wscState(n.wsc.antiVirus), fw: wscState(n.wsc.firewall), up: wscState(n.wsc.autoUpdate) };
             var agv = Number(n.agent && n.agent.ver); // 0 hoặc thiếu = chưa lấy được phiên bản thực tế
+            // Phiên bản thật nằm ở agent.core, dạng "Feb 15 2026, 2280829706" (ngày build, mã build theo nền tảng)
+            var agc = (n.agent && n.agent.core) ? String(n.agent.core) : '', cm = agc.match(/^([A-Za-z]{3,9})\s+(\d{1,2})\s+(\d{4})/);
+            var agd = cm ? Date.parse(cm[1] + ' ' + cm[2] + ', ' + cm[3] + ' 00:00:00 UTC') : NaN;
             devices.push({
                 id: String(n._id).split('/').pop(),
                 name: n.name || n.host || '(không tên)',
@@ -318,6 +321,7 @@ module.exports.itdashboard = function (parent) {
                 last: n.lastconnect || 0,
                 since: (st && st[0] === 0 && st[1] > 0) ? st[1] : 0,
                 ag: (isFinite(agv) && agv > 0) ? agv : null,
+                agd: isFinite(agd) ? agd : 0, agc: agc,
                 aid: (n.agent && n.agent.id != null) ? n.agent.id : null, // loại agent theo nền tảng/kiến trúc
                 sec: sec,
                 tags: Array.isArray(n.tags) ? n.tags : []
