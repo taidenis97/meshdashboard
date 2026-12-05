@@ -27,16 +27,73 @@ module.exports.itdashboard = function (parent) {
     obj.onWebUIStartupEnd = function () {
         try {
             if (document.getElementById('itdashboardLink')) return;
+            var KEY = 'itdashboardPos';
             var a = document.createElement('a');
             a.id = 'itdashboardLink';
             a.href = 'pluginadmin.ashx?pin=itdashboard&user=1';
             a.target = '_blank';
             a.rel = 'noopener';
+            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí.';
             a.textContent = 'Bảng điều khiển IT';
-            a.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:1000;padding:8px 14px;' +
-                'border-radius:6px;background:#1d5f8c;color:#fff;font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;' +
-                'text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.35)';
+            a.draggable = false;
+            a.style.cssText = 'position:fixed;z-index:1000;padding:8px 14px;border-radius:6px;background:#1d5f8c;color:#fff;' +
+                'font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +
+                'box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none';
             document.body.appendChild(a);
+
+            // Giữ nút luôn nằm trong khung nhìn (kể cả khi đổi cỡ cửa sổ)
+            function clamp() {
+                var r = a.getBoundingClientRect();
+                var x = Math.min(Math.max(0, r.left), Math.max(0, window.innerWidth - r.width));
+                var y = Math.min(Math.max(0, r.top), Math.max(0, window.innerHeight - r.height));
+                a.style.left = x + 'px'; a.style.top = y + 'px';
+                a.style.right = 'auto'; a.style.bottom = 'auto';
+            }
+
+            // Khôi phục vị trí đã lưu, nếu chưa có thì đặt góc dưới bên phải
+            var saved = null;
+            try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (ignore) { }
+            if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
+                a.style.left = saved.x + 'px'; a.style.top = saved.y + 'px';
+                clamp();
+            } else {
+                a.style.right = '16px'; a.style.bottom = '16px';
+            }
+
+            var drag = null, moved = false;
+            a.addEventListener('pointerdown', function (e) {
+                if (e.button != null && e.button !== 0) return;
+                var r = a.getBoundingClientRect();
+                drag = { px: e.clientX, py: e.clientY, x: r.left, y: r.top };
+                moved = false;
+                try { a.setPointerCapture(e.pointerId); } catch (ignore) { }
+            });
+            a.addEventListener('pointermove', function (e) {
+                if (!drag) return;
+                var dx = e.clientX - drag.px, dy = e.clientY - drag.py;
+                if (!moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return; // chưa đủ xa thì vẫn coi là bấm
+                moved = true;
+                a.style.cursor = 'grabbing';
+                a.style.left = (drag.x + dx) + 'px'; a.style.top = (drag.y + dy) + 'px';
+                a.style.right = 'auto'; a.style.bottom = 'auto';
+                clamp();
+            });
+            function endDrag() {
+                if (!drag) return;
+                drag = null;
+                a.style.cursor = 'grab';
+                if (moved) {
+                    var r = a.getBoundingClientRect();
+                    try { localStorage.setItem(KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (ignore) { }
+                }
+            }
+            a.addEventListener('pointerup', endDrag);
+            a.addEventListener('pointercancel', endDrag);
+            // Vừa kéo xong thì không mở dashboard
+            a.addEventListener('click', function (e) {
+                if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+            });
+            window.addEventListener('resize', function () { if (a.style.left) clamp(); });
         } catch (e) { }
     };
 
