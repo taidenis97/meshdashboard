@@ -318,6 +318,7 @@ module.exports.itdashboard = function (parent) {
                 last: n.lastconnect || 0,
                 since: (st && st[0] === 0 && st[1] > 0) ? st[1] : 0,
                 ag: (isFinite(agv) && agv > 0) ? agv : null,
+                aid: (n.agent && n.agent.id != null) ? n.agent.id : null, // loại agent theo nền tảng/kiến trúc
                 sec: sec,
                 tags: Array.isArray(n.tags) ? n.tags : []
             });
@@ -346,6 +347,20 @@ module.exports.itdashboard = function (parent) {
                     try { res.json(build(user, nodes)); } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
                 });
                 return;
+            }
+            // Chẩn đoán (chỉ admin toàn quyền): /pluginadmin.ashx?pin=itdashboard&debug=1
+            // Cho xem dữ liệu agent/wsc thô của từng máy để biết MeshCentral thực sự cung cấp những gì.
+            if (String(req.query.debug) === '1') {
+                if (!isFullAdmin(user)) return res.sendStatus(403);
+                return loadNodes(false, function (err, nodes) {
+                    if (err) return res.status(500).json({ error: String(err.message || err) });
+                    var wsa = (obj.meshServer.webserver && obj.meshServer.webserver.wsagents) || {};
+                    res.json(nodes.filter(function (n) { return n && n._id; }).map(function (n) {
+                        var live = null;
+                        try { var w = wsa[n._id]; if (w) live = { agentInfo: w.agentInfo || null, agentCoreInfo: w.agentCoreInfo || null }; } catch (e) { }
+                        return { name: n.name, osdesc: n.osdesc, agent: n.agent || null, wsc: n.wsc || null, lastconnect: n.lastconnect || null, live: live };
+                    }));
+                });
             }
             res.type('html').send(getPage());
         } catch (e) {
