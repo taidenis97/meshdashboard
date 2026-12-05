@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bảng điều khiển IT</title>
+<style>
+:root{
+  --ink:#1b2a33; --ink2:#52626d; --paper:#e9edf0; --card:#ffffff; --line:#d1d9df; --soft:#f3f5f7;
+  --on:#2a8a68; --off:#d9902f; --long:#c4443a; --none:#8d9ba6; --acc:#1d5f8c;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --ink:#e4eaee; --ink2:#a3b1bb; --paper:#11181d; --card:#1a232a; --line:#2c3943; --soft:#212c34;
+         --on:#3fb28a; --off:#e0a23c; --long:#e0665c; --none:#6d7c87; --acc:#6bb3e0; }
+}
+*{box-sizing:border-box}
+html{background:var(--paper)}
+body{margin:0;font:14px/1.45 var(--font);color:var(--ink);background:var(--paper);font-variant-numeric:tabular-nums}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,.cell:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+h1{font-size:20px;margin:0;font-weight:650}
+h2{font-size:15px;margin:0 0 12px;font-weight:650}
+.muted{color:var(--ink2)}
+.wrap{max-width:1280px;margin:0 auto;padding:18px 20px 40px}
+
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-bottom:16px}
+.top .meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;color:var(--ink2)}
+button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+button{cursor:pointer}
+button:hover{background:var(--soft)}
+.msg{border:1px solid var(--long);border-radius:6px;padding:10px 14px;margin-bottom:14px;background:var(--card)}
+.msg[hidden]{display:none}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px}
+.kpi{all:unset;box-sizing:border-box;cursor:pointer;padding:14px 18px;background:var(--card);display:block}
+.kpi:hover{background:var(--soft)}
+.kpi:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
+.kpi .n{font-size:30px;font-weight:650;line-height:1.1;display:flex;align-items:center;gap:8px}
+.kpi .l{font-size:13px;margin-top:4px}
+.kpi .s{font-size:12px;color:var(--ink2)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.dot.on{background:var(--on)} .dot.off{background:var(--off)} .dot.offlong{background:var(--long)} .dot.none{background:transparent;box-shadow:inset 0 0 0 2px var(--none)}
+
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin-bottom:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.two>.panel{margin-bottom:14px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:-4px 0 6px;color:var(--ink2);font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.grp{display:grid;grid-template-columns:190px 1fr 70px;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.grp .gn{font-weight:600;overflow-wrap:anywhere}
+.grp .gc{text-align:right;color:var(--ink2)}
+.cells{display:flex;flex-wrap:wrap;gap:4px}
+.cell{display:block;width:15px;height:15px;border-radius:3px;background:var(--c)}
+.cell.on{--c:var(--on)} .cell.off{--c:var(--off)}
+.cell.offlong{--c:var(--long);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.6) 0 2px,transparent 2px 5px)}
+.cell.none{background:transparent;box-shadow:inset 0 0 0 2px var(--none)}
+.cell:hover{transform:scale(1.35)}
+@media (max-width:640px){.grp{grid-template-columns:1fr 60px}.grp .cells{grid-column:1/-1;order:3}}
+
+.tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button{border-radius:6px}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list .d{color:var(--ink2);text-align:right;flex:none}
+.empty{color:var(--ink2);padding:10px 0}
+
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:150px 1fr 40px;gap:10px;align-items:center}
+.bar .t{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--acc);border-radius:5px}
+.bar.eol .t i{background:var(--off)}
+.bar .v{text-align:right}
+.tag{font-size:12px;color:var(--off);margin-left:6px}
+
+.range{display:flex;gap:4px;margin-bottom:8px}
+.range button[aria-pressed="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+svg.chart{width:100%;height:auto;display:block}
+.chart text{fill:var(--ink2);font:11px var(--font)}
+
+.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.filters input[type=search]{min-width:220px}
+.filters label{display:inline-flex;align-items:center;gap:6px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th,td{text-align:left;padding:7px 10px;border-top:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--ink2);white-space:nowrap;border-top:0;border-bottom:1px solid var(--line)}
+th button{all:unset;cursor:pointer;font-weight:600}
+th button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+td.st{white-space:nowrap}
+td.st .dot{margin-right:6px}
+.note{margin-top:8px;color:var(--ink2);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Bảng điều khiển IT</h1>
+    <div class="meta">
+      <span id="updated" role="status">Đang tải dữ liệu…</span>
+      <label>Tự làm mới
+        <select id="auto" aria-label="Chu kỳ tự làm mới">
+          <option value="0">Tắt</option><option value="30">30 giây</option>
+          <option value="60" selected>1 phút</option><option value="300">5 phút</option>
+        </select>
+      </label>
+      <button id="refresh" type="button">Làm mới</button>
+      <a href="./" target="_blank" rel="noopener">Mở MeshCentral</a>
+    </div>
+  </header>
+
+  <div id="error" class="msg" hidden></div>
+
+  <section id="kpis" class="kpis" aria-label="Tổng quan"></section>
+
+  <section class="panel" aria-labelledby="fleetTitle">
+    <h2 id="fleetTitle">Bản đồ thiết bị</h2>
+    <div class="legend" id="legend"></div>
+    <div id="fleet"></div>
+  </section>
+
+  <div class="two">
+    <section class="panel" aria-labelledby="trendTitle">
+      <h2 id="trendTitle">Số máy online theo thời gian</h2>
+      <div class="range" id="range">
+        <button type="button" data-r="24h" aria-pressed="true">24 giờ</button>
+        <button type="button" data-r="7d" aria-pressed="false">7 ngày</button>
+      </div>
+      <div id="trend"></div>
+    </section>
+    <section class="panel" aria-labelledby="attTitle">
+      <h2 id="attTitle">Cần xử lý</h2>
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div id="attention"></div>
+    </section>
+  </div>
+
+  <div class="two">
+    <section class="panel" aria-labelledby="osTitle">
+      <h2 id="osTitle">Hệ điều hành</h2>
+      <div class="bars" id="osBars"></div>
+    </section>
+    <section class="panel" aria-labelledby="agTitle">
+      <h2 id="agTitle">Bản dựng agent</h2>
+      <div class="bars" id="agBars"></div>
+    </section>
+  </div>
+
+  <section class="panel" id="tablePanel" aria-labelledby="tblTitle">
+    <h2 id="tblTitle">Danh sách thiết bị</h2>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Tìm theo tên, IP, nhóm, thẻ" aria-label="Tìm thiết bị">
+      <select id="fStatus" aria-label="Lọc theo trạng thái">
+        <option value="all">Mọi trạng thái</option><option value="on">Online</option>
+        <option value="off">Offline dưới ngưỡng</option><option value="offlong">Offline lâu</option>
+        <option value="none">Không có agent</option>
+      </select>
+      <select id="fGroup" aria-label="Lọc theo nhóm"></select>
+      <label><input id="fSec" type="checkbox"> Bảo mật cần kiểm tra</label>
+      <label><input id="fEol" type="checkbox"> OS hết hỗ trợ</label>
+      <span id="count" class="muted"></span>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr id="thead"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="tnote" class="note"></div>
+  </section>
+</div>
+
+<script>
+(function () {
+'use strict';
+var API = 'pluginadmin.ashx?pin=itdashboard&data=1';
+var LIMIT = 200;
+var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: false,
+          sortKey: 'status', sortDir: 1, tab: 'long', range: '24h', timer: null };
+var $ = function (id) { return document.getElementById(id); };
+
+function h(tag, props) {
+  var e = document.createElement(tag);
+  props = props || {};
+  for (var k in props) {
+    var v = props[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.indexOf('on') === 0) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (var i = 2; i < arguments.length; i++) {
+    var c = arguments[i];
+    if (c == null || c === false) continue;
+    if (Array.isArray(c)) { c.forEach(function (x) { if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x))); }); continue; }
+    e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+function sv(tag, attrs) {
+  var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (var k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+function fmtDur(ms) {
+  if (ms < 0) ms = 0;
+  var m = Math.floor(ms / 60000);
+  if (m < 1) return 'vừa xong';
+  if (m < 60) return m + ' phút';
+  var hr = Math.floor(m / 60);
+  if (hr < 48) return hr + ' giờ';
+  return Math.floor(hr / 24) + ' ngày';
+}
+function fmtTime(t) { return t ? new Date(t).toLocaleString('vi-VN') : '—'; }
+function link(d) { return './?viewmode=10&gotonode=' + encodeURIComponent(d.id); }
+
+var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent' };
+var RANK = { offlong: 0, off: 1, none: 2, on: 3 };
+
+// ---------- chuẩn bị dữ liệu ----------
+function prep() {
+  var d = S.data, now = d.generatedAt, limit = d.offlineDays * 86400000;
+  S.devs = d.devices.map(function (x) {
+    var cls, offAt = x.since || x.last || 0, offFor = 0;
+    if (x.kind !== 'agent') cls = 'none';
+    else if (x.on) cls = 'on';
+    else { offFor = offAt ? now - offAt : 0; cls = (offAt && offFor > limit) ? 'offlong' : 'off'; }
+    var bad = [];
+    if (x.sec) {
+      if (x.sec.av === 'bad') bad.push('Antivirus');
+      if (x.sec.fw === 'bad') bad.push('Tường lửa');
+      if (x.sec.up === 'bad') bad.push('Cập nhật');
+    }
+    x.cls = cls; x.offAt = offAt; x.offFor = offFor; x.bad = bad;
+    x.group = d.groups[x.g] ? d.groups[x.g].name : '';
+    return x;
+  });
+  // danh sách nhóm cho bộ lọc
+  var sel = $('fGroup'), keep = S.group;
+  clear(sel);
+  sel.append(h('option', { value: 'all', text: 'Mọi nhóm' }));
+  d.groups.forEach(function (g, i) { sel.append(h('option', { value: String(i), text: g.name })); });
+  sel.value = (keep !== 'all' && d.groups[keep]) ? keep : 'all';
+  S.group = sel.value;
+}
+
+function counts() {
+  var c = { agent: 0, on: 0, off: 0, offlong: 0, none: 0, sec: 0, eol: 0 };
+  S.devs.forEach(function (x) {
+    c[x.cls]++;
+    if (x.kind === 'agent') c.agent++;
+    if (x.bad.length) c.sec++;
+    if (x.eol) c.eol++;
+  });
+  return c;
+}
+
+// ---------- hiển thị ----------
+function setFilters(f) {
+  S.status = f.status || 'all'; S.sec = !!f.sec; S.eol = !!f.eol;
+  if (f.group != null) S.group = f.group;
+  $('fStatus').value = S.status; $('fSec').checked = S.sec; $('fEol').checked = S.eol; $('fGroup').value = S.group;
+  renderTable();
+  $('tablePanel').scrollIntoView({ block: 'start' });
+}
+
+function renderKpis() {
+  var c = counts(), d = S.data, box = $('kpis'), pct = c.agent ? Math.round(c.on * 100 / c.agent) : 0;
+  var items = [
+    { n: c.agent, l: 'Thiết bị có agent', s: c.none ? c.none + ' thiết bị không có agent' : d.groups.length + ' nhóm', f: {} },
+    { n: c.on, dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
+    { n: c.off, dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
+    { n: c.offlong, dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
+    { n: c.sec, l: 'Bảo mật cần kiểm tra', s: 'theo Windows Security Center', f: { sec: true } },
+    { n: c.eol, l: 'OS hết hỗ trợ', s: 'cần lên kế hoạch nâng cấp', f: { eol: true } }
+  ];
+  clear(box);
+  items.forEach(function (it) {
+    box.append(h('button', { class: 'kpi', type: 'button', onclick: function () { setFilters(it.f); } },
+      h('div', { class: 'n' }, it.dot ? h('span', { class: 'dot ' + it.dot }) : null, String(it.n)),
+      h('div', { class: 'l', text: it.l }),
+      h('div', { class: 's', text: it.s })));
+  });
+}
+
+function renderFleet() {
+  var d = S.data, box = $('fleet'), lg = $('legend');
+  clear(lg);
+  [['on', 'Online'], ['off', 'Offline dưới ' + d.offlineDays + ' ngày'], ['offlong', 'Offline từ ' + d.offlineDays + ' ngày'], ['none', 'Không có agent']]
+    .forEach(function (x) { lg.append(h('span', null, h('span', { class: 'dot ' + x[0] }), x[1])); });
+  clear(box);
+  if (!d.groups.length) { box.append(h('div', { class: 'empty', text: 'Chưa có thiết bị nào mà bạn có quyền xem.' })); return; }
+  var byG = d.groups.map(function () { return []; });
+  S.devs.forEach(function (x) { byG[x.g].push(x); });
+  var order = d.groups.map(function (g, i) { return i; }).sort(function (a, b) {
+    return d.groups[a].name.toLowerCase() < d.groups[b].name.toLowerCase() ? -1 : 1;
+  });
+  order.forEach(function (gi) {
+    var list = byG[gi].slice().sort(function (a, b) {
+      return (RANK[a.cls] - RANK[b.cls]) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+    });
+    var on = list.filter(function (x) { return x.cls === 'on'; }).length;
+    var agentTotal = list.filter(function (x) { return x.kind === 'agent'; }).length;
+    var cells = h('div', { class: 'cells' }, list.map(function (x) {
+      var tip = x.name + ' · ' + STATUS_TEXT[x.cls] + (x.cls === 'off' || x.cls === 'offlong' ? ' ' + fmtDur(x.offFor) : '');
+      return h('a', { class: 'cell ' + x.cls, href: link(x), target: '_blank', rel: 'noopener', title: tip, 'aria-label': tip });
+    }));
+    box.append(h('div', { class: 'grp' },
+      h('div', { class: 'gn', text: d.groups[gi].name }),
+      cells,
+      h('div', { class: 'gc', text: agentTotal ? on + '/' + agentTotal : list.length + ' thiết bị' })));
+  });
+}
+
+function renderTrend() {
+  var d = S.data, box = $('trend'); clear(box);
+  if (!d.history) { box.append(h('p', { class: 'muted', text: 'Biểu đồ này chỉ hiển thị cho quản trị viên toàn quyền.' })); return; }
+  var span = S.range === '24h' ? 86400000 : 604800000, from = d.generatedAt - span;
+  var pts = d.history.filter(function (p) { return p[0] >= from; });
+  if (pts.length < 2) {
+    box.append(h('p', { class: 'muted', text: 'Chưa đủ dữ liệu. Plugin ghi nhận mỗi ' + d.sampleMinutes + ' phút nên biểu đồ sẽ đầy dần.' }));
+    return;
+  }
+  var W = 640, H = 180, pl = 36, pr = 8, pt = 10, pb = 24;
+  var maxY = Math.max.apply(null, pts.map(function (p) { return p[2]; })) || 1;
+  var t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  var x = function (t) { return pl + (t - t0) / ((t1 - t0) || 1) * (W - pl - pr); };
+  var y = function (v) { return pt + (1 - v / maxY) * (H - pt - pb); };
+  var svg = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Biểu đồ số máy online theo thời gian' });
+  [0, 0.5, 1].forEach(function (f) {
+    var v = Math.round(maxY * f), yy = y(maxY * f);
+    svg.append(sv('line', { x1: pl, x2: W - pr, y1: yy, y2: yy, stroke: 'var(--line)', 'stroke-width': 1 }));
+    var tx = sv('text', { x: pl - 6, y: yy + 4, 'text-anchor': 'end' }); tx.textContent = String(v); svg.append(tx);
+  });
+  var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1); }).join(' ');
+  svg.append(sv('path', { d: line + ' L' + x(t1).toFixed(1) + ' ' + y(0) + ' L' + x(t0).toFixed(1) + ' ' + y(0) + ' Z', fill: 'var(--on)', opacity: 0.14 }));
+  svg.append(sv('path', { d: line, fill: 'none', stroke: 'var(--on)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  var fmtX = function (t) {
+    var dt = new Date(t);
+    return S.range === '24h' ? dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+                             : dt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+  };
+  var a = sv('text', { x: pl, y: H - 6 }); a.textContent = fmtX(t0); svg.append(a);
+  var b = sv('text', { x: W - pr, y: H - 6, 'text-anchor': 'end' }); b.textContent = fmtX(t1); svg.append(b);
+  box.append(svg);
+  var low = pts.reduce(function (m, p) { return p[1] < m[1] ? p : m; }, pts[0]);
+  box.append(h('p', { class: 'muted', text: 'Thấp nhất: ' + low[1] + '/' + low[2] + ' máy lúc ' + new Date(low[0]).toLocaleString('vi-VN') + '.' }));
+}
+
+function attentionList(kind) {
+  var list;
+  if (kind === 'long') {
+    list = S.devs.filter(function (x) { return x.cls === 'offlong'; }).sort(function (a, b) { return b.offFor - a.offFor; })
+      .map(function (x) { return [x, 'offline ' + fmtDur(x.offFor)]; });
+  } else if (kind === 'sec') {
+    list = S.devs.filter(function (x) { return x.bad.length; }).map(function (x) { return [x, 'cần kiểm tra: ' + x.bad.join(', ')]; });
+  } else {
+    list = S.devs.filter(function (x) { return x.eol; }).map(function (x) { return [x, x.os]; });
+  }
+  return list;
+}
+function renderAttention() {
+  var c = counts(), tabs = $('tabs'), box = $('attention');
+  var defs = [['long', 'Offline lâu', c.offlong, { status: 'offlong' }], ['sec', 'Bảo mật', c.sec, { sec: true }], ['eol', 'OS hết hỗ trợ', c.eol, { eol: true }]];
+  clear(tabs);
+  defs.forEach(function (t) {
+    tabs.append(h('button', { type: 'button', role: 'tab', 'aria-selected': String(S.tab === t[0]), text: t[1] + ' (' + t[2] + ')',
+      onclick: function () { S.tab = t[0]; renderAttention(); } }));
+  });
+  clear(box);
+  var cur = defs.filter(function (t) { return t[0] === S.tab; })[0], list = attentionList(S.tab);
+  if (!list.length) { box.append(h('div', { class: 'empty', text: 'Không có thiết bị nào cần xử lý ở mục này.' })); return; }
+  box.append(h('ul', { class: 'list' }, list.slice(0, 10).map(function (p) {
+    return h('li', null,
+      h('span', null, h('a', { href: link(p[0]), target: '_blank', rel: 'noopener', text: p[0].name }), h('span', { class: 'muted', text: ' · ' + p[0].group })),
+      h('span', { class: 'd', text: p[1] }));
+  })));
+  if (list.length > 10) box.append(h('p', { class: 'note' }, h('button', { type: 'button', text: 'Xem cả ' + list.length + ' thiết bị trong bảng', onclick: function () { setFilters(cur[3]); } })));
+  if (S.tab === 'eol') box.append(h('p', { class: 'note', text: 'Windows 10 bị tính là hết hỗ trợ từ 14/10/2025, trừ bản LTSC hoặc máy đã mua gia hạn bảo mật (ESU).' }));
+  if (S.tab === 'sec') box.append(h('p', { class: 'note', text: 'Chỉ có với máy Windows báo trạng thái Windows Security Center.' }));
+}
+
+function renderBars(boxId, entries, eolSet) {
+  var box = $(boxId); clear(box);
+  if (!entries.length) { box.append(h('div', { class: 'empty', text: 'Chưa có dữ liệu.' })); return; }
+  var max = Math.max.apply(null, entries.map(function (e) { return e[1]; }));
+  entries.forEach(function (e) {
+    box.append(h('div', { class: 'bar' + (eolSet && eolSet[e[0]] ? ' eol' : '') },
+      h('div', null, e[0], eolSet && eolSet[e[0]] ? h('span', { class: 'tag', text: 'hết hỗ trợ' }) : null),
+      h('div', { class: 't' }, h('i', { style: 'width:' + Math.max(3, Math.round(e[1] * 100 / max)) + '%' })),
+      h('div', { class: 'v', text: String(e[1]) })));
+  });
+}
+function tally(items, keyFn) {
+  var m = {}; items.forEach(function (x) { var k = keyFn(x); if (k == null) return; m[k] = (m[k] || 0) + 1; });
+  return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+}
+function renderDistributions() {
+  var eolSet = {}; S.devs.forEach(function (x) { if (x.eol) eolSet[x.os] = true; });
+  renderBars('osBars', tally(S.devs, function (x) { return x.os; }), eolSet);
+  renderBars('agBars', tally(S.devs.filter(function (x) { return x.kind === 'agent'; }), function (x) { return x.ag == null ? null : 'Bản ' + x.ag; }).slice(0, 8));
+}
+
+var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['ip', 'IP'], ['time', 'Thời gian'], ['sec', 'Bảo mật']];
+function renderHead() {
+  var tr = $('thead'); clear(tr);
+  COLS.forEach(function (c) {
+    var on = S.sortKey === c[0];
+    tr.append(h('th', { 'aria-sort': on ? (S.sortDir > 0 ? 'ascending' : 'descending') : 'none' },
+      h('button', { type: 'button', text: c[1] + (on ? (S.sortDir > 0 ? ' ▲' : ' ▼') : ''),
+        onclick: function () { if (S.sortKey === c[0]) S.sortDir = -S.sortDir; else { S.sortKey = c[0]; S.sortDir = 1; } renderHead(); renderTable(); } })));
+  });
+}
+function sortVal(x, k) {
+  switch (k) {
+    case 'status': return RANK[x.cls];
+    case 'name': return x.name.toLowerCase();
+    case 'group': return x.group.toLowerCase();
+    case 'os': return x.os.toLowerCase();
+    case 'ip': return x.ip;
+    case 'time': return x.cls === 'on' ? 0 : -(x.offFor || 0);
+    case 'sec': return x.bad.length;
+  }
+}
+function renderTable() {
+  S.q = $('q').value.trim().toLowerCase();
+  S.status = $('fStatus').value; S.group = $('fGroup').value; S.sec = $('fSec').checked; S.eol = $('fEol').checked;
+  var rows = S.devs.filter(function (x) {
+    if (S.status !== 'all' && x.cls !== S.status) return false;
+    if (S.group !== 'all' && String(x.g) !== S.group) return false;
+    if (S.sec && !x.bad.length) return false;
+    if (S.eol && !x.eol) return false;
+    if (S.q) {
+      var hay = (x.name + ' ' + x.ip + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
+      if (hay.indexOf(S.q) < 0) return false;
+    }
+    return true;
+  });
+  var k = S.sortKey, dir = S.sortDir;
+  rows.sort(function (a, b) {
+    var va = sortVal(a, k), vb = sortVal(b, k);
+    if (va < vb) return -dir; if (va > vb) return dir;
+    return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
+  });
+  var body = $('tbody'); clear(body);
+  rows.slice(0, LIMIT).forEach(function (x) {
+    var time;
+    if (x.cls === 'on') time = h('span', { class: 'muted', text: 'đang kết nối' });
+    else if (x.kind !== 'agent') time = h('span', { class: 'muted', text: '—' });
+    else time = h('span', { title: fmtTime(x.offAt), text: x.offAt ? 'offline ' + fmtDur(x.offFor) : 'chưa rõ' });
+    var sec = !x.sec ? h('span', { class: 'muted', text: '—' }) : (x.bad.length ? 'Cần kiểm tra: ' + x.bad.join(', ') : 'Bình thường');
+    body.append(h('tr', null,
+      h('td', { class: 'st' }, h('span', { class: 'dot ' + x.cls }), STATUS_TEXT[x.cls]),
+      h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name })),
+      h('td', { text: x.group }),
+      h('td', { title: x.osdesc, text: x.os }),
+      h('td', { text: x.ip || '—' }),
+      h('td', null, time),
+      h('td', null, sec)));
+  });
+  $('count').textContent = rows.length + ' thiết bị';
+  $('tnote').textContent = rows.length > LIMIT ? 'Đang hiển thị ' + LIMIT + ' dòng đầu. Dùng ô tìm kiếm hoặc bộ lọc để thu hẹp.' : (rows.length ? '' : 'Không có thiết bị khớp bộ lọc.');
+}
+
+function renderAll() { renderKpis(); renderFleet(); renderTrend(); renderAttention(); renderDistributions(); renderHead(); renderTable(); }
+
+// ---------- tải dữ liệu ----------
+function showError(text) { var e = $('error'); e.textContent = text; e.hidden = false; }
+function load() {
+  return fetch(API, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+    if (r.status === 401 || r.status === 403) throw new Error('auth');
+    if (!r.ok) throw new Error('Máy chủ trả về lỗi HTTP ' + r.status);
+    return r.json();
+  }).then(function (d) {
+    if (d.error) throw new Error(d.error);
+    S.data = d; $('error').hidden = true; prep(); renderAll();
+    $('updated').textContent = 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN');
+  }).catch(function (e) {
+    if (e.message === 'auth') showError('Phiên đăng nhập đã hết hạn. Mở MeshCentral, đăng nhập lại rồi bấm Làm mới.');
+    else showError('Không tải được dữ liệu: ' + e.message + '. Kiểm tra nhật ký lỗi trong My Server.');
+    $('updated').textContent = 'Lần tải gần nhất thất bại';
+  });
+}
+function schedule() {
+  if (S.timer) clearInterval(S.timer);
+  var s = Number($('auto').value);
+  if (s > 0) S.timer = setInterval(function () { if (!document.hidden) load(); }, s * 1000);
+}
+
+$('refresh').addEventListener('click', load);
+$('auto').addEventListener('change', schedule);
+['q', 'fStatus', 'fGroup', 'fSec', 'fEol'].forEach(function (id) { $(id).addEventListener(id === 'q' ? 'input' : 'change', renderTable); });
+$('range').addEventListener('click', function (ev) {
+  var b = ev.target.closest('button'); if (!b) return;
+  S.range = b.getAttribute('data-r');
+  Array.prototype.forEach.call($('range').children, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  if (S.data) renderTrend();
+});
+load(); schedule();
+})();
+</script>
+</body>
+</html>
