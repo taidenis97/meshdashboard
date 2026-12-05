@@ -151,6 +151,7 @@ module.exports.itdashboard = function (parent) {
             var meshes = (obj.meshServer.webserver && obj.meshServer.webserver.meshes) || {};
             loadNodes(true, function (err, nodes) {
                 if (err) return;
+                try { // lỗi trong callback bất đồng bộ không được làm sập MeshCentral
                 var now = Date.now(), on = 0, tot = 0, seen = {};
                 nodes.forEach(function (n) {
                     if (!n || !n._id) return;
@@ -167,6 +168,7 @@ module.exports.itdashboard = function (parent) {
                 var cutoff = now - getCfg().keepDays * 86400000;
                 while (state.hist.length && state.hist[0][0] < cutoff) state.hist.shift();
                 saveState();
+                } catch (e) { }
             });
         } catch (e) { }
     }
