@@ -1,0 +1,250 @@
+/**
+ * IT Dashboard - plugin cho MeshCentral
+ *
+ * - Trang dashboard: /pluginadmin.ashx?pin=itdashboard&user=1
+ * - Dữ liệu JSON  : /pluginadmin.ashx?pin=itdashboard&data=1
+ *
+ * Đăng nhập, phiên và phân quyền do MeshCentral xử lý. Người dùng thường chỉ thấy
+ * thiết bị mà họ có quyền; biểu đồ lịch sử (toàn hệ thống) chỉ dành cho admin toàn quyền.
+ *
+ * Cấu hình tùy chọn trong config.json của MeshCentral:
+ *   "settings": { "plugins": { "enabled": true,
+ *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7 } } }
+ */
+"use strict";
+
+module.exports.itdashboard = function (parent) {
+    var obj = {};
+    obj.parent = parent;             // plugin handler
+    obj.meshServer = parent.parent;  // MeshCentral server
+
+    var fs = require('fs');
+    var path = require('path');
+
+    // ---- Phần chạy trên trình duyệt: nút mở dashboard (hàm được chuyển nguyên văn xuống web UI) ----
+    // Muốn bỏ nút nổi này: đổi dòng dưới thành  obj.exports = [];
+    obj.exports = ['onWebUIStartupEnd'];
+    obj.onWebUIStartupEnd = function () {
+        try {
+            if (document.getElementById('itdashboardLink')) return;
+            var a = document.createElement('a');
+            a.id = 'itdashboardLink';
+            a.href = 'pluginadmin.ashx?pin=itdashboard&user=1';
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'Bảng điều khiển IT';
+            a.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:1000;padding:8px 14px;' +
+                'border-radius:6px;background:#1d5f8c;color:#fff;font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;' +
+                'text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.35)';
+            document.body.appendChild(a);
+        } catch (e) { }
+    };
+
+    // ---- Cấu hình ----
+    function getCfg() {
+        var c = {};
+        try {
+            var p = obj.meshServer.config.settings.plugins || {};
+            c = p.itdashboard || p.itDashboard || {};
+        } catch (e) { }
+        function num(v, d, min, max) { v = Number(v); return (isFinite(v) && v >= min && v <= max) ? v : d; }
+        return {
+            offlineDays: num(c.offlineDays != null ? c.offlineDays : c.offlinedays, 7, 1, 365),
+            sampleMinutes: num(c.sampleMinutes != null ? c.sampleMinutes : c.sampleminutes, 5, 1, 60),
+            keepDays: num(c.keepDays != null ? c.keepDays : c.keepdays, 7, 1, 30)
+        };
+    }
+
+    // ---- Trạng thái lưu file: lịch sử số máy online + thời điểm đổi trạng thái ----
+    var state = { v: 1, hist: [], since: {} };
+    var statePath = path.join(obj.meshServer.datapath || __dirname, 'itdashboard-state.json');
+    try {
+        var raw = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+        if (raw && Array.isArray(raw.hist)) state.hist = raw.hist;
+        if (raw && raw.since && typeof raw.since === 'object') state.since = raw.since;
+    } catch (e) { /* lần chạy đầu chưa có file */ }
+
+    function saveState() {
+        try {
+            var tmp = statePath + '.tmp';
+            fs.writeFileSync(tmp, JSON.stringify(state));
+            fs.renameSync(tmp, statePath);
+        } catch (e) { /* không ghi được thì bỏ qua, dashboard vẫn chạy */ }
+    }
+
+    // ---- Đọc thiết bị từ database (cache 15 giây) ----
+    var cache = { t: 0, nodes: null };
+    function loadNodes(force, cb) {
+        var now = Date.now();
+        if (!force && cache.nodes && (now - cache.t) < 15000) return cb(null, cache.nodes);
+        var db = obj.meshServer.db, done = false;
+        function finish(err, docs) {
+            if (done) return; done = true;
+            if (err) return cb(err);
+            if (!Array.isArray(docs)) docs = [];
+            cache = { t: Date.now(), nodes: docs };
+            cb(null, docs);
+        }
+        try {
+            if (!db || typeof db.GetAllType !== 'function') return finish(new Error('Không đọc được database của MeshCentral'));
+            var r = db.GetAllType('node', finish);
+            if (r && typeof r.then === 'function') r.then(function (d) { finish(null, d); }, finish);
+        } catch (e) { finish(e); }
+    }
+
+    // ---- Trạng thái kết nối ----
+    function connBits(nodeid) {
+        var ms = obj.meshServer, s = null, c = 0;
+        try { if (typeof ms.GetConnectivityState === 'function') s = ms.GetConnectivityState(nodeid); } catch (e) { }
+        if (!s && ms.connectivityByNode) s = ms.connectivityByNode[nodeid];
+        if (s && typeof s === 'object') c = s.connectivity | 0; else if (typeof s === 'number') c = s | 0;
+        try { if (!(c & 1) && ms.webserver && ms.webserver.wsagents && ms.webserver.wsagents[nodeid]) c |= 1; } catch (e) { }
+        return c;
+    }
+
+    // kind: 'agent' = nhóm có agent (theo dõi online/offline); 'other' = nhóm Local/relay hoặc Intel AMT
+    function nodeInfo(n, meshes) {
+        var mesh = meshes[n.meshid], mtype = mesh ? mesh.mtype : 2;
+        var kind = (mtype === 2 || mtype == null) ? 'agent' : 'other';
+        return { kind: kind, online: kind === 'agent' ? ((connBits(n._id) & 1) !== 0) : null };
+    }
+
+    // ---- Phân quyền ----
+    function isFullAdmin(user) { return !!user && (user.siteadmin === 4294967295 || user.siteadmin === -1); }
+    function canSee(user, n) {
+        if (isFullAdmin(user)) return true;
+        if (n.domain !== user.domain) return false;
+        var ws = obj.meshServer.webserver;
+        if (ws && typeof ws.GetNodeRights === 'function') {
+            try { return ((ws.GetNodeRights(user, n.meshid, n._id) | 0) !== 0); } catch (e) { }
+        }
+        var l = user.links || {};
+        return !!(l[n.meshid] || l[n._id]);
+    }
+
+    // ---- Phân loại hệ điều hành ----
+    function classifyOS(desc) {
+        var d = String(desc || '').toLowerCase(), m;
+        if (!d) return { name: 'Không rõ', eol: false };
+        if (d.indexOf('windows') >= 0) {
+            if (/server/.test(d)) {
+                m = d.match(/(20\d\d)/);
+                var y = m ? Number(m[1]) : 0;
+                return { name: 'Windows Server' + (m ? ' ' + m[1] : ''), eol: (y > 0 && y <= 2012) };
+            }
+            if (/windows 11/.test(d)) return { name: 'Windows 11', eol: false };
+            if (/windows 10/.test(d)) return { name: 'Windows 10', eol: !/ltsc|ltsb|iot/.test(d) };
+            m = d.match(/windows (xp|vista|7|8\.1|8)/);
+            if (m) return { name: 'Windows ' + m[1], eol: true };
+            return { name: 'Windows (khác)', eol: false };
+        }
+        if (/mac|darwin/.test(d)) return { name: 'macOS', eol: false };
+        if (/linux|ubuntu|debian|centos|red hat|rhel|fedora|rocky|alma|suse/.test(d)) return { name: 'Linux', eol: false };
+        return { name: 'Khác', eol: false };
+    }
+
+    function wscState(v) { return v == null ? 'unknown' : (String(v).toUpperCase() === 'OK' ? 'ok' : 'bad'); }
+
+    // ---- Lấy mẫu định kỳ để vẽ biểu đồ và biết máy offline từ khi nào ----
+    function sample() {
+        try {
+            var meshes = (obj.meshServer.webserver && obj.meshServer.webserver.meshes) || {};
+            loadNodes(true, function (err, nodes) {
+                if (err) return;
+                var now = Date.now(), on = 0, tot = 0, seen = {};
+                nodes.forEach(function (n) {
+                    if (!n || !n._id) return;
+                    var info = nodeInfo(n, meshes);
+                    if (info.kind !== 'agent') return;
+                    tot++; if (info.online) on++;
+                    seen[n._id] = 1;
+                    var cur = info.online ? 1 : 0, p = state.since[n._id];
+                    if (!p) state.since[n._id] = [cur, 0];            // lần đầu thấy: chưa biết thời điểm đổi trạng thái
+                    else if (p[0] !== cur) state.since[n._id] = [cur, now];
+                });
+                Object.keys(state.since).forEach(function (id) { if (!seen[id]) delete state.since[id]; });
+                if (tot > 0) state.hist.push([now, on, tot]);
+                var cutoff = now - getCfg().keepDays * 86400000;
+                while (state.hist.length && state.hist[0][0] < cutoff) state.hist.shift();
+                saveState();
+            });
+        } catch (e) { }
+    }
+
+    var samplerStarted = false;
+    function startSampler() {
+        if (samplerStarted) return; samplerStarted = true;
+        // Chờ 2 phút sau khi server khởi động để agent kịp kết nối lại, tránh ghi mẫu "tụt" giả
+        var first = setTimeout(function () {
+            sample();
+            var iv = setInterval(sample, getCfg().sampleMinutes * 60000);
+            if (iv.unref) iv.unref();
+        }, 120000);
+        if (first.unref) first.unref();
+    }
+    obj.server_startup = function () { startSampler(); };
+    startSampler();
+
+    // ---- Dựng dữ liệu trả về cho từng người dùng ----
+    function build(user, nodes) {
+        var meshes = (obj.meshServer.webserver && obj.meshServer.webserver.meshes) || {};
+        var cfg = getCfg(), now = Date.now(), full = isFullAdmin(user);
+        var groups = [], gIndex = {}, devices = [];
+        nodes.forEach(function (n) {
+            if (!n || !n._id || !canSee(user, n)) return;
+            var info = nodeInfo(n, meshes);
+            if (!(n.meshid in gIndex)) {
+                gIndex[n.meshid] = groups.length;
+                groups.push({ name: (meshes[n.meshid] && meshes[n.meshid].name) || '(không rõ nhóm)', kind: info.kind });
+            }
+            var os = classifyOS(n.osdesc), st = state.since[n._id], sec = null;
+            if (n.wsc && typeof n.wsc === 'object') sec = { av: wscState(n.wsc.antiVirus), fw: wscState(n.wsc.firewall), up: wscState(n.wsc.autoUpdate) };
+            devices.push({
+                id: String(n._id).split('/').pop(),
+                name: n.name || n.host || '(không tên)',
+                g: gIndex[n.meshid],
+                kind: info.kind,
+                on: info.online,
+                os: os.name, osdesc: n.osdesc || '', eol: os.eol,
+                ip: n.ip || (n.lastaddr ? String(n.lastaddr).replace(/:\d+$/, '') : ''),
+                last: n.lastconnect || 0,
+                since: (st && st[0] === 0 && st[1] > 0) ? st[1] : 0,
+                ag: (n.agent && n.agent.ver != null) ? n.agent.ver : null,
+                sec: sec,
+                tags: Array.isArray(n.tags) ? n.tags : []
+            });
+        });
+        devices.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+        return {
+            generatedAt: now, offlineDays: cfg.offlineDays, sampleMinutes: cfg.sampleMinutes,
+            isAdmin: full, groups: groups, devices: devices,
+            history: full ? state.hist : null
+        };
+    }
+
+    var page = null;
+    function getPage() {
+        if (page == null) page = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
+        return page;
+    }
+
+    // ---- HTTP: do MeshCentral gọi sau khi đã kiểm tra đăng nhập ----
+    obj.handleAdminReq = function (req, res, user) {
+        try {
+            res.set('Cache-Control', 'no-store');
+            if (String(req.query.data) === '1') {
+                loadNodes(false, function (err, nodes) {
+                    if (err) return res.status(500).json({ error: String(err.message || err) });
+                    try { res.json(build(user, nodes)); } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+                });
+                return;
+            }
+            res.type('html').send(getPage());
+        } catch (e) {
+            res.status(500).send('Lỗi plugin IT Dashboard: ' + String(e.message || e));
+        }
+    };
+    obj.handleAdminPostReq = function (req, res, user) { res.sendStatus(404); };
+
+    return obj;
+};
