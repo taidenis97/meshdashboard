@@ -97,6 +97,8 @@ th button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 td.st{white-space:nowrap}
 td.st .dot{margin-right:6px}
 .note{margin-top:8px;color:var(--ink2);font-size:12px}
+.tg{display:inline-block;font-size:12px;line-height:1.3;padding:1px 8px;margin:1px 4px 1px 0;border-radius:10px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+.tg.user{border-color:var(--acc);color:var(--acc);font-weight:600}
 .sec-ok{color:var(--on)} .sec-warn{color:var(--long);font-weight:600} .sec-unk{color:var(--off)}
 .mig{margin-bottom:14px}
 .mig .h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
@@ -180,6 +182,7 @@ td.st .dot{margin-right:6px}
         <option value="all">Mọi hệ điều hành</option><option value="windows">Windows</option>
         <option value="linux">Linux</option><option value="mac">macOS</option>
       </select>
+      <select id="fTag" aria-label="Lọc theo thẻ"></select>
       <label><input id="fAg" type="checkbox"> <span id="lAg">Agent cũ / chưa rõ</span></label>
       <label><input id="fEol" type="checkbox"> <span id="lEol">OS hết hỗ trợ</span></label>
       <span id="count" class="muted"></span>
@@ -199,7 +202,7 @@ td.st .dot{margin-right:6px}
 'use strict';
 var API = 'pluginadmin.ashx?pin=itdashboard&data=1';
 var LIMIT = 200;
-var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: 'all', fam: 'all', ag: false,
+var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: 'all', fam: 'all', tag: 'all', ag: false,
           sortKey: 'status', sortDir: 1, tab: 'long', range: '24h', timer: null };
 var $ = function (id) { return document.getElementById(id); };
 
@@ -245,6 +248,8 @@ function shortIp(ip) {
   var p = ip.split(':').filter(Boolean);
   return p.slice(0, 2).join(':') + ':…:' + p[p.length - 1];
 }
+// Thẻ dạng "user:Nguyễn Văn A" (hoặc "nd:...") được hiển thị là người dùng; thẻ khác là thẻ thường.
+function userOf(t) { var m = /^(user|nd)\s*:\s*(.+)$/i.exec(t); return m ? m[2].trim() : null; }
 function link(d) { return './?viewmode=10&gotonode=' + encodeURIComponent(d.id); }
 
 var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent' };
@@ -300,6 +305,17 @@ function prep() {
   d.groups.forEach(function (g, i) { sel.append(h('option', { value: String(i), text: g.name })); });
   sel.value = (keep !== 'all' && d.groups[keep]) ? keep : 'all';
   S.group = sel.value;
+  // danh sách thẻ cho bộ lọc
+  var tagSet = {}; S.devs.forEach(function (x) { x.tags.forEach(function (t) { tagSet[t] = (tagSet[t] || 0) + 1; }); });
+  var tsel = $('fTag'), tkeep = tsel.value || 'all';
+  clear(tsel);
+  tsel.append(h('option', { value: 'all', text: 'Mọi thẻ / người dùng' }));
+  Object.keys(tagSet).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; }).forEach(function (t) {
+    var u = userOf(t);
+    tsel.append(h('option', { value: t, text: (u ? 'Người dùng: ' + u : 'Thẻ: ' + t) + ' (' + tagSet[t] + ')' }));
+  });
+  tsel.value = tagSet[tkeep] ? tkeep : 'all';
+  S.tag = tsel.value;
 }
 
 function counts() {
@@ -512,7 +528,7 @@ function renderDistributions() {
     h('div', { class: 'sub', text: sub }));
 }
 
-var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['ip', 'IP'], ['user', 'Người dùng'], ['time', 'Thời gian'], ['agent', 'Agent'], ['sec', 'Bảo mật']];
+var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['ip', 'IP'], ['user', 'Người dùng / Thẻ'], ['time', 'Thời gian'], ['agent', 'Agent'], ['sec', 'Bảo mật']];
 function renderHead() {
   var tr = $('thead'); clear(tr);
   COLS.forEach(function (c) {
@@ -529,7 +545,7 @@ function sortVal(x, k) {
     case 'group': return x.group.toLowerCase();
     case 'os': return x.os.toLowerCase();
     case 'ip': return (x.lan && x.lan[0]) || x.ip;
-    case 'user': return x.users.join(', ').toLowerCase();
+    case 'user': return (x.users.concat(x.tags.map(function (t) { return userOf(t) || t; }))).join(', ').toLowerCase();
     case 'time': return x.cls === 'on' ? 0 : -(x.offFor || 0);
     case 'agent': return x.agv == null ? -1 : x.agv;
     case 'sec': return ({ warn: 0, unknown: 1, ok: 2, na: 3 })[x.secState];
@@ -538,13 +554,14 @@ function sortVal(x, k) {
 function renderTable() {
   S.q = $('q').value.trim().toLowerCase();
   S.status = $('fStatus').value; S.group = $('fGroup').value; S.sec = $('fSec').value; S.eol = $('fEol').checked;
-  S.fam = $('fFam').value; S.ag = $('fAg').checked;
+  S.fam = $('fFam').value; S.ag = $('fAg').checked; S.tag = $('fTag').value;
   var rows = S.devs.filter(function (x) {
     if (S.status !== 'all' && x.cls !== S.status) return false;
     if (S.group !== 'all' && String(x.g) !== S.group) return false;
     if (S.sec !== 'all' && x.secState !== S.sec) return false;
     if (S.fam !== 'all' && x.fam !== S.fam) return false;
     if (S.ag && !(x.agOld || x.agUnknown)) return false;
+    if (S.tag !== 'all' && x.tags.indexOf(S.tag) < 0) return false;
     if (S.eol && !x.eol) return false;
     if (S.q) {
       var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + x.users.join(' ') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
@@ -579,7 +596,10 @@ function renderTable() {
       h('td', { title: 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') },
         x.lan.length ? h('div', { text: x.lan[0] }) : null,
         h('div', { class: x.lan.length ? 'muted' : '', style: x.lan.length ? 'font-size:12px' : '', text: x.ip ? (x.lan.length ? 'public ' : '') + shortIp(x.ip) : (x.lan.length ? '' : '—') })),
-      h('td', { text: x.users.length ? x.users.join(', ') : '—' }),
+      h('td', { title: x.users.length ? 'Đang đăng nhập: ' + x.users.join(', ') : '' },
+        x.users.map(function (u) { return h('span', { class: 'tg user', text: u }); }),
+        x.tags.map(function (t) { var u = userOf(t); if (u && x.users.indexOf(u) >= 0) return null; return h('span', { class: 'tg' + (u ? ' user' : ''), text: u || t }); }),
+        (x.users.length || x.tags.length) ? null : h('span', { class: 'muted', text: '—' })),
       h('td', null, time),
       h('td', { title: x.agc || '', class: x.agOld ? 'sec-unk' : (x.agUnknown ? 'muted' : '') , text: x.kind === 'agent' ? x.agLabel + (x.agOld ? ' (cũ)' : '') : '—' }),
       h('td', null, sec)));
@@ -615,7 +635,7 @@ function schedule() {
 
 $('refresh').addEventListener('click', load);
 $('auto').addEventListener('change', schedule);
-['q', 'fStatus', 'fGroup', 'fSec', 'fFam', 'fAg', 'fEol'].forEach(function (id) { $(id).addEventListener(id === 'q' ? 'input' : 'change', renderTable); });
+['q', 'fStatus', 'fGroup', 'fSec', 'fFam', 'fTag', 'fAg', 'fEol'].forEach(function (id) { $(id).addEventListener(id === 'q' ? 'input' : 'change', renderTable); });
 $('range').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
   S.range = b.getAttribute('data-r');

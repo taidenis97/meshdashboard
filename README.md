@@ -25,6 +25,12 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 
 - **IP / người dùng:** cột IP hiện IP nội bộ (nếu MeshCentral có) kèm IP public rút gọn; có thêm cột người dùng đang đăng nhập và ghi chú (Description) của thiết bị. Nếu trống, mở `...&debug=1` để xem MeshCentral thực sự lưu gì.
 
+## Gán người dùng bằng Tags
+Trong MeshCentral: mở thiết bị → tab **General** → biểu tượng bút chì cạnh tên máy → ô **Tags**.
+- Thẻ dạng `user:Nguyễn Văn A` (hoặc `nd:Nguyễn Văn A`) hiển thị là **người dùng** (nhãn viền xanh).
+- Thẻ khác (ví dụ `Kế toán`, `Tầng 2`) hiển thị là thẻ thường.
+- Cột **Người dùng / Thẻ** hiện cả hai; có bộ lọc theo thẻ và ô tìm kiếm cũng tìm được theo thẻ.
+
 ## Cấu hình tùy chọn
 
 ```json

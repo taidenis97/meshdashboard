@@ -369,7 +369,7 @@ module.exports.itdashboard = function (parent) {
                 desc: n.desc ? String(n.desc) : '',
                 aid: (n.agent && n.agent.id != null) ? n.agent.id : null, // loại agent theo nền tảng/kiến trúc
                 sec: sec,
-                tags: Array.isArray(n.tags) ? n.tags : []
+                tags: Array.isArray(n.tags) ? n.tags.map(function (t) { return String(t); }).filter(Boolean) : []
             });
         });
         devices.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
@@ -413,9 +413,23 @@ module.exports.itdashboard = function (parent) {
                     if (err) return res.status(500).json({ error: String(err.message || err) });
                     var wsa = (obj.meshServer.webserver && obj.meshServer.webserver.wsagents) || {};
                     res.json(nodes.filter(function (n) { return n && n._id; }).map(function (n) {
+                        // Toàn bộ bản ghi thiết bị (trừ vài trường lớn) + các trường dạng đơn giản của kết nối agent đang online
+                        var rec = {};
+                        Object.keys(n).forEach(function (k) { if (k !== 'wsc' && k !== 'intelamt') { try { rec[k] = n[k]; } catch (e) { } } });
                         var live = null;
-                        try { var w = wsa[n._id]; if (w) live = { agentInfo: w.agentInfo || null, agentCoreInfo: w.agentCoreInfo || null }; } catch (e) { }
-                        return { name: n.name, osdesc: n.osdesc, desc: n.desc || null, lusers: n.lusers || null, users: n.users || null, lan: n._lan || null, agent: n.agent || null, wsc: n.wsc || null, lastconnect: n.lastconnect || null, live: live };
+                        try {
+                            var w = wsa[n._id];
+                            if (w) {
+                                live = { agentInfo: w.agentInfo || null, props: {} };
+                                Object.keys(w).forEach(function (k) {
+                                    var v = w[k], t = typeof v;
+                                    if (v == null || t === 'function') return;
+                                    if (t === 'string' || t === 'number' || t === 'boolean') live.props[k] = v;
+                                    else if (Array.isArray(v) && v.length < 20 && v.every(function (e) { return typeof e !== 'object'; })) live.props[k] = v;
+                                });
+                            }
+                        } catch (e) { }
+                        return { name: n.name, lan: n._lan || null, record: rec, live: live };
                     }));
                 });
             }
