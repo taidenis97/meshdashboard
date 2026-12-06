@@ -9,7 +9,10 @@
  *
  * Cấu hình tùy chọn trong config.json của MeshCentral:
  *   "settings": { "plugins": { "enabled": true,
- *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7 } } }
+ *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10 } } }
+ *
+ * metricsMinutes: chu kỳ (phút) yêu cầu agent gửi CPU / RAM / ổ đĩa / uptime. Đặt 0 để tắt.
+ * Phần chạy trên agent nằm ở modules_meshcore/itdashboard.js (MeshCentral tự nạp vào agent khi khởi động).
  */
 "use strict";
 
@@ -128,7 +131,8 @@ module.exports.itdashboard = function (parent) {
         return {
             offlineDays: num(c.offlineDays != null ? c.offlineDays : c.offlinedays, 7, 1, 365),
             sampleMinutes: num(c.sampleMinutes != null ? c.sampleMinutes : c.sampleminutes, 5, 1, 60),
-            keepDays: num(c.keepDays != null ? c.keepDays : c.keepdays, 7, 1, 30)
+            keepDays: num(c.keepDays != null ? c.keepDays : c.keepdays, 7, 1, 30),
+            metricsMinutes: num(c.metricsMinutes != null ? c.metricsMinutes : c.metricsminutes, 10, 0, 1440)
         };
     }
 
@@ -147,6 +151,79 @@ module.exports.itdashboard = function (parent) {
             fs.writeFileSync(tmp, JSON.stringify(state));
             fs.renameSync(tmp, statePath);
         } catch (e) { /* không ghi được thì bỏ qua, dashboard vẫn chạy */ }
+    }
+
+    // ---- Số liệu tài nguyên do agent gửi về: CPU, RAM, ổ đĩa, uptime ----
+    // mx[nodeid] = { t: thời điểm server nhận, c: CPU %, mt/mf: RAM tổng/trống (byte), u: uptime (giây), d: [{n, t, f}] }
+    var mx = {};
+    var mxPath = path.join(obj.meshServer.datapath || __dirname, 'itdashboard-metrics.json');
+    try {
+        var rawMx = JSON.parse(fs.readFileSync(mxPath, 'utf8'));
+        if (rawMx && rawMx.m && typeof rawMx.m === 'object') mx = rawMx.m;
+    } catch (e) { /* chưa có file */ }
+    var mxTimer = null;
+    var mxStat = { sent: 0, received: 0, lastReceived: 0 }; // chỉ để chẩn đoán (đếm từ lúc server khởi động)
+    function saveMxSoon() {
+        if (mxTimer) return;
+        mxTimer = setTimeout(function () {
+            mxTimer = null;
+            try {
+                var cutoff = Date.now() - 30 * 86400000;
+                Object.keys(mx).forEach(function (id) { if (!mx[id] || !(mx[id].t > cutoff)) delete mx[id]; });
+                var tmp = mxPath + '.tmp';
+                fs.writeFileSync(tmp, JSON.stringify({ v: 1, m: mx }));
+                fs.renameSync(tmp, mxPath);
+            } catch (e) { }
+        }, 30000);
+        if (mxTimer.unref) mxTimer.unref();
+    }
+    function numIn(v, min, max) { v = Number(v); return (isFinite(v) && v >= min && v <= max) ? Math.round(v) : null; }
+    // Dữ liệu từ agent là đầu vào không tin cậy: ép kiểu, giới hạn khoảng giá trị và độ dài
+    function cleanMetrics(c) {
+        var o = { t: Date.now(), c: numIn(c.c, 0, 100), mt: numIn(c.mt, 0, 1e15), mf: numIn(c.mf, 0, 1e15), u: numIn(c.u, 0, 3e8), d: [] };
+        if (o.mt != null && o.mf != null && o.mf > o.mt) o.mf = o.mt;
+        (Array.isArray(c.d) ? c.d : []).slice(0, 8).forEach(function (x) {
+            if (!x || typeof x !== 'object') return;
+            var t = numIn(x.t, 1, 1e16), f = numIn(x.f, 0, 1e16), n = String(x.n == null ? '' : x.n).replace(/[^\x20-\x7E]/g, '').slice(0, 40);
+            if (!n || t == null || f == null) return;
+            o.d.push({ n: n, t: t, f: f > t ? t : f });
+        });
+        return o;
+    }
+    // MeshCentral gọi hàm này khi agent gửi {action:'plugin', plugin:'itdashboard', ...}
+    obj.serveraction = function (command, myparent, grandparent) {
+        try {
+            if (!command || command.pluginaction !== 'metrics') return;
+            var id = myparent && myparent.dbNodeKey;            // chỉ nhận từ kết nối agent, danh tính lấy từ kết nối chứ không từ nội dung gói tin
+            if (typeof id !== 'string' || id.indexOf('node/') !== 0) return;
+            mx[id] = cleanMetrics(command);
+            mxStat.received++; mxStat.lastReceived = Date.now();
+            saveMxSoon();
+        } catch (e) { }
+    };
+    function requestMetrics(agent) {
+        try { if (agent && typeof agent.send === 'function') { agent.send(JSON.stringify({ action: 'plugin', plugin: 'itdashboard', pluginaction: 'collect' })); mxStat.sent++; } } catch (e) { }
+    }
+    // Agent vừa kết nối xong thì xin số liệu sau ít giây
+    obj.hook_agentCoreIsStable = function (myparent, gp) {
+        try {
+            if (getCfg().metricsMinutes <= 0) return;
+            var t = setTimeout(function () { requestMetrics(myparent); }, 15000);
+            if (t.unref) t.unref();
+        } catch (e) { }
+    };
+    var collectorStarted = false;
+    function startCollector() {
+        if (collectorStarted) return; collectorStarted = true;
+        var mins = getCfg().metricsMinutes;
+        if (mins <= 0) return;
+        var iv = setInterval(function () {
+            try {
+                var wsa = (obj.meshServer.webserver && obj.meshServer.webserver.wsagents) || {};
+                Object.keys(wsa).forEach(function (id) { requestMetrics(wsa[id]); });
+            } catch (e) { }
+        }, mins * 60000);
+        if (iv.unref) iv.unref();
     }
 
     // ---- Thời điểm kết nối cuối: MeshCentral lưu trong bản ghi 'lastconnect' (_id = 'lc' + nodeid) ----
@@ -331,8 +408,9 @@ module.exports.itdashboard = function (parent) {
         }, 120000);
         if (first.unref) first.unref();
     }
-    obj.server_startup = function () { startSampler(); };
+    obj.server_startup = function () { startSampler(); startCollector(); };
     startSampler();
+    startCollector();
 
     // ---- Dựng dữ liệu trả về cho từng người dùng ----
     function build(user, nodes) {
@@ -365,6 +443,7 @@ module.exports.itdashboard = function (parent) {
                 ag: (isFinite(agv) && agv > 0) ? agv : null,
                 agd: isFinite(agd) ? agd : 0, agc: agc,
                 lan: n._lan || [],
+                mx: mx[n._id] || null,
                 desc: n.desc ? String(n.desc) : '',
                 aid: (n.agent && n.agent.id != null) ? n.agent.id : null, // loại agent theo nền tảng/kiến trúc
                 sec: sec,
@@ -373,7 +452,7 @@ module.exports.itdashboard = function (parent) {
         });
         devices.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
         return {
-            generatedAt: now, offlineDays: cfg.offlineDays, sampleMinutes: cfg.sampleMinutes,
+            generatedAt: now, offlineDays: cfg.offlineDays, sampleMinutes: cfg.sampleMinutes, metricsMinutes: cfg.metricsMinutes,
             isAdmin: full, groups: groups, devices: devices,
             history: full ? state.hist : null
         };
@@ -403,7 +482,7 @@ module.exports.itdashboard = function (parent) {
                 return loadNodes(false, function (err, nodes) {
                     if (err) return res.status(500).json({ error: String(err.message || err) });
                     var wsa = (obj.meshServer.webserver && obj.meshServer.webserver.wsagents) || {};
-                    res.json(nodes.filter(function (n) { return n && n._id; }).map(function (n) {
+                    var dbg = nodes.filter(function (n) { return n && n._id; }).map(function (n) {
                         // Toàn bộ bản ghi thiết bị (trừ vài trường lớn) + các trường dạng đơn giản của kết nối agent đang online
                         var rec = {};
                         Object.keys(n).forEach(function (k) { if (k !== 'wsc' && k !== 'intelamt') { try { rec[k] = n[k]; } catch (e) { } } });
@@ -420,8 +499,9 @@ module.exports.itdashboard = function (parent) {
                                 });
                             }
                         } catch (e) { }
-                        return { name: n.name, lan: n._lan || null, record: rec, live: live };
-                    }));
+                        return { name: n.name, lan: n._lan || null, metrics: mx[n._id] || null, record: rec, live: live };
+                    });
+                    res.json({ metricsMinutes: getCfg().metricsMinutes, requestsSent: mxStat.sent, reportsReceived: mxStat.received, lastReportAt: mxStat.lastReceived || null, devices: dbg });
                 });
             }
             res.type('html').send(getPage());

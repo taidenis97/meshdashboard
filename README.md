@@ -25,15 +25,25 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 
 - **IP:** cột IP hiện IP nội bộ (nếu MeshCentral có) kèm IP public rút gọn. Ghi chú (Description) của thiết bị hiện ngay dưới tên máy.
 
+## CPU, RAM, ổ đĩa, uptime
+Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCentral tự nạp module này vào agent khi khởi động, nên **sau khi cập nhật plugin phải restart MeshCentral**; agent nhận module khi kết nối lại.
+- Mỗi `metricsMinutes` phút (mặc định 10), server yêu cầu agent gửi: % CPU, RAM tổng/đang dùng, dung lượng các ổ đĩa, uptime. Windows đọc qua PowerShell (CIM), Linux đọc `/proc` và `df`. macOS chưa hỗ trợ.
+- Chỉ đọc số liệu tổng quát; không đọc tiến trình, tệp hay dữ liệu người dùng.
+- Số liệu lưu ở `itdashboard-metrics.json` trong thư mục dữ liệu của MeshCentral (giữ tối đa 30 ngày).
+- Cảnh báo khi ổ đĩa còn dưới 15% hoặc dưới 10 GB, hoặc RAM dùng từ 90%; chỉ xét máy đang online có số liệu mới.
+- Chẩn đoán: `/pluginadmin.ashx?pin=itdashboard&debug=1` (admin toàn quyền) có `requestsSent` / `reportsReceived`. Nếu `requestsSent` tăng mà `reportsReceived` luôn bằng 0 thì agent chưa nạp module hoặc chạy lỗi.
+- Tắt tính năng: đặt `"metricsMinutes": 0`.
+
 ## Cấu hình tùy chọn
 
 ```json
 "settings": { "plugins": { "enabled": true,
-  "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7 } } }
+  "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10 } } }
 ```
 - `offlineDays`: ngưỡng coi là "offline lâu" (mặc định 7)
 - `sampleMinutes`: chu kỳ ghi mẫu cho biểu đồ (mặc định 5)
 - `keepDays`: số ngày giữ lịch sử (mặc định 7)
+- `metricsMinutes`: chu kỳ (phút) lấy CPU/RAM/ổ đĩa/uptime từ agent (mặc định 10, đặt 0 để tắt)
 
 Lịch sử lưu ở `meshcentral-data/itdashboard-state.json`. Nhớ backup cùng `meshcentral-data`.
 

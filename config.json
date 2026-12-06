@@ -1,9 +1,9 @@
 {
   "name": "IT Dashboard",
   "shortName": "itdashboard",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "author": "Phòng CNTT",
-  "description": "Bảng điều khiển cho IT: máy online/offline theo nhóm, offline lâu, bảo mật Windows, hệ điều hành hết hỗ trợ, biểu đồ số máy online theo thời gian.",
+  "description": "Bảng điều khiển cho IT: máy online/offline theo nhóm, offline lâu, bảo mật Windows, hệ điều hành hết hỗ trợ, CPU/RAM/ổ đĩa/uptime, biểu đồ số máy online theo thời gian.",
   "hasAdminPanel": true,
   "homepage": "https://github.com/taidenis97/meshdashboard",
   "changelogUrl": "https://github.com/taidenis97/meshdashboard/commits/main",
