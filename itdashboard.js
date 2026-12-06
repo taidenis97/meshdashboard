@@ -182,6 +182,15 @@ module.exports.itdashboard = function (parent) {
     function cleanMetrics(c) {
         var o = { t: Date.now(), c: numIn(c.c, 0, 100), mt: numIn(c.mt, 0, 1e15), mf: numIn(c.mf, 0, 1e15), u: numIn(c.u, 0, 3e8), d: [] };
         if (o.mt != null && o.mf != null && o.mf > o.mt) o.mf = o.mt;
+        // s: trạng thái bảo mật mở rộng (Defender, BitLocker, chờ khởi động lại). Chỉ nhận đúng kiểu và đúng khoảng giá trị
+        var s = (c.s && typeof c.s === 'object') ? c.s : {};
+        o.s = {
+            dr: typeof s.dr === 'boolean' ? s.dr : null,
+            da: numIn(s.da, 0, 36500),
+            dm: typeof s.dm === 'string' ? (s.dm.replace(/[^\x20-\x7E]/g, '').slice(0, 24) || null) : null,
+            bl: (s.bl === 0 || s.bl === 1 || s.bl === 2) ? s.bl : null,
+            rb: typeof s.rb === 'boolean' ? s.rb : null
+        };
         (Array.isArray(c.d) ? c.d : []).slice(0, 8).forEach(function (x) {
             if (!x || typeof x !== 'object') return;
             var t = numIn(x.t, 1, 1e16), f = numIn(x.f, 0, 1e16), n = String(x.n == null ? '' : x.n).replace(/[^\x20-\x7E]/g, '').slice(0, 40);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bảng điều khiển</title>
+<title>Bảng điều khiển IT</title>
 <style>
 :root{
   --ink:#1b2a33; --ink2:#52626d; --paper:#e9edf0; --card:#ffffff; --line:#d1d9df; --soft:#f3f5f7;
@@ -180,11 +180,14 @@ td.st .dot{margin-right:6px}
         <option value="all">Mọi trạng thái bảo mật</option><option value="warn">Bảo mật: Cảnh báo</option>
         <option value="unknown">Bảo mật: Chưa kiểm tra</option><option value="ok">Bảo mật: Đạt kiểm tra cơ bản</option>
       </select>
+      <select id="fBl" aria-label="Lọc theo BitLocker">
+        <option value="all">Mọi trạng thái BitLocker</option><option value="off">BitLocker: chưa bật</option><option value="on">BitLocker: đã bật</option>
+      </select>
       <select id="fFam" aria-label="Lọc theo họ hệ điều hành">
         <option value="all">Mọi hệ điều hành</option><option value="windows">Windows</option>
         <option value="linux">Linux</option><option value="mac">macOS</option>
       </select>
-      <label><input id="fRes" type="checkbox"> <span id="lRes">Ổ đĩa / RAM cần chú ý</span></label>
+      <label><input id="fRes" type="checkbox"> <span id="lRes">Sức khỏe máy cần chú ý</span></label>
       <label><input id="fAg" type="checkbox"> <span id="lAg">Agent cũ / chưa rõ</span></label>
       <label><input id="fEol" type="checkbox"> <span id="lEol">OS hết hỗ trợ</span></label>
       <span id="count" class="muted"></span>
@@ -204,7 +207,7 @@ td.st .dot{margin-right:6px}
 'use strict';
 var API = 'pluginadmin.ashx?pin=itdashboard&data=1';
 var LIMIT = 200;
-var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: 'all', fam: 'all', res: false, ag: false,
+var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: 'all', fam: 'all', res: false, bl: 'all', ag: false,
           sortKey: 'status', sortDir: 1, tab: 'long', range: '24h', timer: null };
 var $ = function (id) { return document.getElementById(id); };
 
@@ -289,7 +292,7 @@ function prep() {
   // Tài nguyên (CPU/RAM/ổ đĩa/uptime) do agent gửi về. Số liệu quá hạn thì không dùng để cảnh báo.
   var staleMs = Math.max(3 * (d.metricsMinutes || 10), 30) * 60000;
   S.devs.forEach(function (x) {
-    var m = x.mx; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = [];
+    var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = [];
     if (!m) return;
     x.mxFresh = x.cls === 'on' && (d.generatedAt - m.t) < staleMs;
     if (m.mt > 0 && m.mf != null) x.ramPct = Math.round(100 * (m.mt - m.mf) / m.mt);
@@ -302,6 +305,13 @@ function prep() {
         if (fp <= 15 || k.f < 10 * 1073741824) x.resWarn.push('ổ ' + k.n + ' còn ' + fmtBytes(k.f) + ' (' + fp + '%)');
       });
       if (x.ramPct != null && x.ramPct >= 90) x.resWarn.push('RAM ' + x.ramPct + '%');
+      var sx = m.s || {}, upDays = Math.floor((m.u + (d.generatedAt - m.t) / 1000) / 86400);
+      if (sx.rb === true) x.resWarn.push('cần khởi động lại để hoàn tất cập nhật');
+      if (m.u > 0 && upDays >= 30) x.resWarn.push('chạy liên tục ' + upDays + ' ngày chưa khởi động lại');
+      if (sx.dm === 'Normal') { // chỉ xét khi Defender là phần mềm diệt virus đang hoạt động chính
+        if (sx.dr === false) x.resWarn.push('Defender tắt bảo vệ thời gian thực');
+        if (sx.da != null && sx.da >= 7) x.resWarn.push('mẫu virus Defender cũ ' + sx.da + ' ngày');
+      }
     }
   });
   // phiên bản agent: cũ = thấp hơn bản cao nhất đang có; chưa rõ = chưa lấy được phiên bản thực tế
@@ -352,10 +362,10 @@ function counts() {
 
 // ---------- hiển thị ----------
 function setFilters(f) {
-  S.status = f.status || 'all'; S.sec = f.sec || 'all'; S.eol = !!f.eol; S.fam = f.fam || 'all'; S.ag = !!f.ag; S.res = !!f.res;
+  S.status = f.status || 'all'; S.sec = f.sec || 'all'; S.eol = !!f.eol; S.fam = f.fam || 'all'; S.ag = !!f.ag; S.res = !!f.res; S.bl = f.bl || 'all';
   if (f.group != null) S.group = f.group;
   $('fStatus').value = S.status; $('fSec').value = S.sec; $('fEol').checked = S.eol; $('fGroup').value = S.group;
-  $('fFam').value = S.fam; $('fAg').checked = S.ag; $('fRes').checked = S.res;
+  $('fFam').value = S.fam; $('fAg').checked = S.ag; $('fRes').checked = S.res; $('fBl').value = S.bl;
   renderTable();
   $('tablePanel').scrollIntoView({ block: 'start' });
 }
@@ -370,7 +380,7 @@ function renderKpis() {
     { n: c.sec, l: 'Bảo mật: Cảnh báo', s: c.secOk + ' máy đạt kiểm tra cơ bản', f: { sec: 'warn' } },
     { n: c.secUnk, l: 'Bảo mật: Chưa kiểm tra', s: c.secUnk ? 'chưa có dữ liệu Security Center' : 'mọi máy Windows đã có dữ liệu', f: { sec: 'unknown' } },
     { n: c.eol, l: 'OS hết hỗ trợ', s: 'cần lên kế hoạch nâng cấp', f: { eol: true } },
-    { n: c.resBad, l: 'Ổ đĩa / RAM cần chú ý', s: c.mxN + '/' + c.agent + ' máy đã có số liệu', f: { res: true } },
+    { n: c.resBad, l: 'Sức khỏe máy cần chú ý', s: c.mxN + '/' + c.agent + ' máy đã có số liệu', f: { res: true } },
     { n: c.agBad, l: 'Agent cần chú ý', s: c.agOld + ' bản cũ · ' + c.agUnk + ' chưa rõ phiên bản', f: { ag: true } }
   ];
   clear(box);
@@ -484,7 +494,7 @@ function renderAttention() {
   var c = counts(), tabs = $('tabs'), box = $('attention');
   var defs = [['long', 'Offline lâu', c.offlong, { status: 'offlong' }], ['sec', 'Cảnh báo BM', c.sec, { sec: 'warn' }],
               ['secunk', 'Chưa kiểm tra BM', c.secUnk, { sec: 'unknown' }], ['eol', 'OS hết hỗ trợ', c.eol, { eol: true }],
-              ['res', 'Ổ đĩa / RAM', c.resBad, { res: true }], ['ag', 'Agent', c.agBad, { ag: true }]];
+              ['res', 'Sức khỏe máy', c.resBad, { res: true }], ['ag', 'Agent', c.agBad, { ag: true }]];
   clear(tabs);
   defs.forEach(function (t) {
     tabs.append(h('button', { type: 'button', role: 'tab', 'aria-selected': String(S.tab === t[0]), text: t[1] + ' (' + t[2] + ')',
@@ -504,7 +514,7 @@ function renderAttention() {
   if (list.length > 10) box.append(h('p', { class: 'note' }, h('button', { type: 'button', text: 'Xem cả ' + list.length + ' thiết bị trong bảng', onclick: function () { setFilters(cur[3]); } })));
   if (S.tab === 'eol') box.append(h('p', { class: 'note', text: 'Windows 10 bị tính là hết hỗ trợ từ 14/10/2025, trừ bản LTSC hoặc máy đã mua gia hạn bảo mật (ESU).' }));
   if (S.tab === 'sec' || S.tab === 'secunk') box.append(h('p', { class: 'note', text: 'Chỉ áp dụng cho máy Windows báo trạng thái Windows Security Center. “Đạt kiểm tra cơ bản” chỉ nghĩa là Antivirus, Tường lửa, Cập nhật đều OK; chưa gồm bản vá, EDR, BitLocker. Máy chưa có dữ liệu không được coi là an toàn.' }));
-  if (S.tab === 'res') box.append(h('p', { class: 'note', text: 'Cảnh báo khi ổ đĩa còn dưới 15% hoặc dưới 10 GB, hoặc RAM dùng từ 90%. Chỉ xét máy đang online có số liệu mới.' }));
+  if (S.tab === 'res') box.append(h('p', { class: 'note', text: 'Cảnh báo khi: ổ đĩa còn dưới 15% hoặc dưới 10 GB; RAM dùng từ 90%; máy chờ khởi động lại; chạy liên tục từ 30 ngày; Windows Defender (khi là phần mềm diệt virus chính) tắt bảo vệ thời gian thực hoặc mẫu virus cũ từ 7 ngày. Chỉ xét máy đang online có số liệu mới.' }));
   if (S.tab === 'ag') box.append(h('p', { class: 'note', text: 'Agent cũ = thấp hơn phiên bản cao nhất đang có. Phiên bản 0 hoặc trống là chưa xác định (không tính là cũ).' }));
 }
 
@@ -578,7 +588,7 @@ function sortVal(x, k) {
 function renderTable() {
   S.q = $('q').value.trim().toLowerCase();
   S.status = $('fStatus').value; S.group = $('fGroup').value; S.sec = $('fSec').value; S.eol = $('fEol').checked;
-  S.fam = $('fFam').value; S.ag = $('fAg').checked; S.res = $('fRes').checked;
+  S.fam = $('fFam').value; S.ag = $('fAg').checked; S.res = $('fRes').checked; S.bl = $('fBl').value;
   var rows = S.devs.filter(function (x) {
     if (S.status !== 'all' && x.cls !== S.status) return false;
     if (S.group !== 'all' && String(x.g) !== S.group) return false;
@@ -587,6 +597,8 @@ function renderTable() {
     if (S.ag && !(x.agOld || x.agUnknown)) return false;
     if (S.eol && !x.eol) return false;
     if (S.res && !x.resWarn.length) return false;
+    if (S.bl === 'off' && x.bl !== 0) return false;
+    if (S.bl === 'on' && x.bl !== 1) return false;
     if (S.q) {
       var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
       if (hay.indexOf(S.q) < 0) return false;
@@ -624,6 +636,13 @@ function renderTable() {
       h('span', { class: 'sec-ok', text: 'Đạt kiểm tra cơ bản' }), x.eol ? h('span', { class: 'sec-unk', text: ' · OS hết hỗ trợ' }) : null,
       h('div', { class: 'muted', style: 'font-size:12px', text: 'AV · Tường lửa · Cập nhật' }));
     else sec = h('span', { class: 'muted', text: 'Không áp dụng' });
+    var sx2 = m && m.s;
+    if (sx2 && x.fam === 'windows') {
+      var parts = [];
+      if (sx2.dm) parts.push('Defender ' + (sx2.dm === 'Normal' ? (sx2.dr === false ? 'tắt' : 'bật') + (sx2.da != null ? ', mẫu ' + sx2.da + ' ngày' : '') : '(' + sx2.dm + ')'));
+      if (sx2.bl != null) parts.push('BitLocker C: ' + (sx2.bl === 1 ? 'bật' : (sx2.bl === 0 ? 'tắt' : 'không rõ')));
+      if (parts.length) sec = h('div', { title: when }, sec, h('div', { class: 'muted', style: 'font-size:12px', text: parts.join(' · ') }));
+    }
     body.append(h('tr', null,
       h('td', { class: 'st' }, h('span', { class: 'dot ' + x.cls }), STATUS_TEXT[x.cls]),
       h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
@@ -641,7 +660,7 @@ function renderTable() {
   $('tnote').textContent = rows.length > LIMIT ? 'Đang hiển thị ' + LIMIT + ' dòng đầu. Dùng ô tìm kiếm hoặc bộ lọc để thu hẹp.' : (rows.length ? '' : 'Không có thiết bị khớp bộ lọc.');
 }
 
-function renderAll() { var cc = counts(); $('lAg').textContent = 'Agent cũ / chưa rõ (' + cc.agBad + ')'; $('lEol').textContent = 'OS hết hỗ trợ (' + cc.eol + ')'; $('lRes').textContent = 'Ổ đĩa / RAM cần chú ý (' + cc.resBad + ')';  renderKpis(); renderFleet(); renderTrend(); renderAttention(); renderDistributions(); renderHead(); renderTable(); }
+function renderAll() { var cc = counts(); $('lAg').textContent = 'Agent cũ / chưa rõ (' + cc.agBad + ')'; $('lEol').textContent = 'OS hết hỗ trợ (' + cc.eol + ')'; $('lRes').textContent = 'Sức khỏe máy cần chú ý (' + cc.resBad + ')';  renderKpis(); renderFleet(); renderTrend(); renderAttention(); renderDistributions(); renderHead(); renderTable(); }
 
 // ---------- tải dữ liệu ----------
 function showError(text) { var e = $('error'); e.textContent = text; e.hidden = false; }
@@ -668,7 +687,7 @@ function schedule() {
 
 $('refresh').addEventListener('click', load);
 $('auto').addEventListener('change', schedule);
-['q', 'fStatus', 'fGroup', 'fSec', 'fFam', 'fAg', 'fRes', 'fEol'].forEach(function (id) { $(id).addEventListener(id === 'q' ? 'input' : 'change', renderTable); });
+['q', 'fStatus', 'fGroup', 'fSec', 'fFam', 'fBl', 'fAg', 'fRes', 'fEol'].forEach(function (id) { $(id).addEventListener(id === 'q' ? 'input' : 'change', renderTable); });
 $('range').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
   S.range = b.getAttribute('data-r');

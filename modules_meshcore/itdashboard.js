@@ -42,6 +42,7 @@ var LINUX_LINES = [
     'echo C2 $(head -n1 /proc/stat)',
     "echo M $(grep -E '^(MemTotal|MemAvailable):' /proc/meminfo | tr -s ' ' | tr '\\n' ' ')",
     "echo U $(cut -d' ' -f1 /proc/uptime)",
+    'if [ -f /var/run/reboot-required ]; then echo R 1; else echo R 0; fi',
     "df -P -B1 2>/dev/null | grep '^/dev/' | grep -v '^/dev/loop' | sed 's/^/D /'"
 ];
 
@@ -64,6 +65,8 @@ function parseLinux(text) {
             m = /MemAvailable:\s*(\d+)/.exec(l); if (m) res.mf = Number(m[1]) * 1024;
         } else if (l.indexOf('U ') === 0) {
             res.u = Math.floor(parseFloat(l.substring(2)) || 0);
+        } else if (l.indexOf('R ') === 0) {
+            res.s = { rb: l.substring(2).trim() === '1' };   // Debian/Ubuntu/Mint: có tệp reboot-required
         } else if (l.indexOf('D ') === 0) {
             var f = l.split(/\s+/);               // D <dev> <blocks> <used> <avail> <cap%> <mount...>
             if (f.length < 7) continue;
@@ -83,15 +86,21 @@ function parseLinux(text) {
 var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     "$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;" +
     "$d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
+    // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
+    "$s=@{};try{$m=Get-MpComputerStatus;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}catch{};" +
+    // bl: BitLocker ổ C: (0 = chưa bảo vệ, 1 = đang bảo vệ, 2 = không rõ). Không có trên Windows Home
+    "try{$v=Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='C:'\";if($v){$s.bl=[int]$v.ProtectionStatus}}catch{};" +
+    // rb: đang chờ khởi động lại để hoàn tất cập nhật
+    "$s.rb=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending')-or(Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'));" +
     "@{c=[int]$c;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;" +
-    "u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d}|ConvertTo-Json -Compress -Depth 4";
+    "u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d;s=$s}|ConvertTo-Json -Compress -Depth 4";
 
 function parseWindows(text) {
     var s = String(text), a = s.indexOf('{'), b = s.lastIndexOf('}');
     if (a < 0 || b <= a) return null;
     var j = JSON.parse(s.substring(a, b + 1));
     var d = j.d == null ? [] : (Array.isArray(j.d) ? j.d : [j.d]);
-    return { c: Number(j.c), mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8) };
+    return { c: Number(j.c), mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), s: (j.s && typeof j.s === 'object') ? j.s : {} };
 }
 
 // ---------- Điều phối ----------

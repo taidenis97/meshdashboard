@@ -30,7 +30,10 @@ Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCe
 - Mỗi `metricsMinutes` phút (mặc định 10), server yêu cầu agent gửi: % CPU, RAM tổng/đang dùng, dung lượng các ổ đĩa, uptime. Windows đọc qua PowerShell (CIM), Linux đọc `/proc` và `df`. macOS chưa hỗ trợ.
 - Chỉ đọc số liệu tổng quát; không đọc tiến trình, tệp hay dữ liệu người dùng.
 - Số liệu lưu ở `itdashboard-metrics.json` trong thư mục dữ liệu của MeshCentral (giữ tối đa 30 ngày).
-- Cảnh báo khi ổ đĩa còn dưới 15% hoặc dưới 10 GB, hoặc RAM dùng từ 90%; chỉ xét máy đang online có số liệu mới.
+- Module cũng đọc: Windows Defender (bảo vệ thời gian thực, tuổi mẫu virus, chế độ chạy), BitLocker ổ C: (không có trên Windows Home) và trạng thái chờ khởi động lại (Windows; Linux Debian/Ubuntu/Mint).
+- Nhóm **Sức khỏe máy** cảnh báo khi: ổ đĩa còn dưới 15% hoặc dưới 10 GB; RAM dùng từ 90%; chờ khởi động lại; chạy liên tục từ 30 ngày; Defender (khi là phần mềm diệt virus chính) tắt bảo vệ thời gian thực hoặc mẫu virus cũ từ 7 ngày. Chỉ xét máy đang online có số liệu mới.
+- BitLocker chỉ hiển thị và lọc (không tính là cảnh báo) vì nhiều đơn vị không bắt buộc mã hóa ổ đĩa.
+- Chưa kiểm tra: bản vá cụ thể (KB), EDR của bên thứ ba, phần mềm cài đặt.
 - Chẩn đoán: `/pluginadmin.ashx?pin=itdashboard&debug=1` (admin toàn quyền) có `requestsSent` / `reportsReceived`. Nếu `requestsSent` tăng mà `reportsReceived` luôn bằng 0 thì agent chưa nạp module hoặc chạy lỗi.
 - Tắt tính năng: đặt `"metricsMinutes": 0`.
 
