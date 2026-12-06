@@ -377,18 +377,15 @@ function renderKpis() {
     { n: c.on, dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
     { n: c.off, dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
     { n: c.offlong, dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
-    { n: c.sec, l: 'Bảo mật: Cảnh báo', s: c.secOk + ' máy đạt kiểm tra cơ bản', f: { sec: 'warn' } },
-    { n: c.secUnk, l: 'Bảo mật: Chưa kiểm tra', s: c.secUnk ? 'chưa có dữ liệu Security Center' : 'mọi máy Windows đã có dữ liệu', f: { sec: 'unknown' } },
-    { n: c.eol, l: 'OS hết hỗ trợ', s: 'cần lên kế hoạch nâng cấp', f: { eol: true } },
-    { n: c.resBad, l: 'Sức khỏe máy cần chú ý', s: c.mxN + '/' + c.agent + ' máy đã có số liệu', f: { res: true } },
-    { n: c.agBad, l: 'Agent cần chú ý', s: c.agOld + ' bản cũ · ' + c.agUnk + ' chưa rõ phiên bản', f: { ag: true } }
+    { n: c.eol, l: 'OS hết hỗ trợ', f: { eol: true } },
+    { n: c.resBad, l: 'Sức khỏe máy cần chú ý', s: c.mxN + '/' + c.agent + ' máy đã có số liệu', f: { res: true } }
   ];
   clear(box);
   items.forEach(function (it) {
     box.append(h('button', { class: 'kpi', type: 'button', onclick: function () { setFilters(it.f); } },
       h('div', { class: 'n' }, it.dot ? h('span', { class: 'dot ' + it.dot }) : null, String(it.n)),
       h('div', { class: 'l', text: it.l }),
-      h('div', { class: 's', text: it.s })));
+      it.s ? h('div', { class: 's', text: it.s }) : null));
   });
 }
 
@@ -508,7 +505,8 @@ function renderAttention() {
   }
   box.append(h('ul', { class: 'list' }, list.slice(0, 10).map(function (p) {
     return h('li', null,
-      h('span', null, h('a', { href: link(p[0]), target: '_blank', rel: 'noopener', text: p[0].name }), h('span', { class: 'muted', text: ' · ' + p[0].group })),
+      h('span', null, h('a', { href: link(p[0]), target: '_blank', rel: 'noopener', text: p[0].name }), h('span', { class: 'muted', text: ' · ' + p[0].group }),
+        p[0].desc ? h('div', { class: 'muted', style: 'font-size:12px', text: p[0].desc }) : null),
       h('span', { class: 'd', text: p[1] }));
   })));
   if (list.length > 10) box.append(h('p', { class: 'note' }, h('button', { type: 'button', text: 'Xem cả ' + list.length + ' thiết bị trong bảng', onclick: function () { setFilters(cur[3]); } })));
@@ -631,17 +629,17 @@ function renderTable() {
     var tdUp = (m && x.mxFresh && m.u != null) ? h('td', { title: when, text: fmtDur(m.u * 1000 + (S.data.generatedAt - m.t)) }) : none();
     var sec;
     if (x.secState === 'warn') sec = h('span', { class: 'sec-warn', text: 'Cảnh báo: ' + x.bad.join(', ') });
-    else if (x.secState === 'unknown') sec = h('span', { class: 'sec-unk', title: 'Chưa kiểm tra: ' + x.unk.join(', '), text: 'Chưa kiểm tra' });
-    else if (x.secState === 'ok') sec = h('span', { title: 'Chỉ dựa trên Windows Security Center: Antivirus, Tường lửa, Cập nhật tự động. Chưa kiểm tra bản vá, EDR, BitLocker.' },
+    else if (x.secState === 'unknown') sec = h('span', { class: 'sec-unk', text: 'Chưa kiểm tra' });
+    else if (x.secState === 'ok') sec = h('span', null,
       h('span', { class: 'sec-ok', text: 'Đạt kiểm tra cơ bản' }), x.eol ? h('span', { class: 'sec-unk', text: ' · OS hết hỗ trợ' }) : null,
       h('div', { class: 'muted', style: 'font-size:12px', text: 'AV · Tường lửa · Cập nhật' }));
     else sec = h('span', { class: 'muted', text: 'Không áp dụng' });
     var sx2 = m && m.s;
     if (sx2 && x.fam === 'windows') {
       var parts = [];
-      if (sx2.dm) parts.push('Defender ' + (sx2.dm === 'Normal' ? (sx2.dr === false ? 'tắt' : 'bật') + (sx2.da != null ? ', mẫu ' + sx2.da + ' ngày' : '') : '(' + sx2.dm + ')'));
+      if (sx2.dm) parts.push('Defender ' + (sx2.dm === 'Normal' ? (sx2.dr === false ? 'tắt' : 'bật') : '(' + sx2.dm + ')'));
       if (sx2.bl != null) parts.push('BitLocker C: ' + (sx2.bl === 1 ? 'bật' : (sx2.bl === 0 ? 'tắt' : 'không rõ')));
-      if (parts.length) sec = h('div', { title: when }, sec, h('div', { class: 'muted', style: 'font-size:12px', text: parts.join(' · ') }));
+      if (parts.length) sec = h('div', null, sec, h('div', { class: 'muted', style: 'font-size:12px', text: parts.join(' · ') }));
     }
     body.append(h('tr', null,
       h('td', { class: 'st' }, h('span', { class: 'dot ' + x.cls }), STATUS_TEXT[x.cls]),

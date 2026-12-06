@@ -1,7 +1,7 @@
 {
   "name": "IT Dashboard",
   "shortName": "itdashboard",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "author": "Phòng CNTT",
   "description": "Bảng điều khiển cho IT: máy online/offline theo nhóm, offline lâu, bảo mật Windows (Security Center, Defender, BitLocker), hệ điều hành hết hỗ trợ, CPU/RAM/ổ đĩa/uptime, chờ khởi động lại, biểu đồ số máy online theo thời gian.",
   "hasAdminPanel": true,
