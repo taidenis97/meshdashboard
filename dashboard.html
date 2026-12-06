@@ -258,7 +258,9 @@ function fmtBytes(b) {
   return gb >= 100 ? Math.round(gb) + ' GB' : (gb >= 10 ? gb.toFixed(0) : gb.toFixed(1)) + ' GB';
 }
 function meter(pct, level) { return h('span', { class: 'mt' + (level ? ' ' + level : ''), 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, pct)) + '%' })); }
-function link(d) { return './?viewmode=10&gotonode=' + encodeURIComponent(d.id); }
+// Mã máy chỉ gồm A-Z a-z 0-9 @ $. MeshCentral đọc tham số URL mà không giải mã và bỏ qua mọi giá trị có ký tự %,
+// nên KHÔNG được mã hóa mã máy (mã hóa thành %24, %40 sẽ làm mất gotonode và trang thiết bị hiện trống).
+function link(d) { return /^[A-Za-z0-9@$]+$/.test(d.id) ? './?viewmode=10&gotonode=' + d.id : './'; }
 
 var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent' };
 var RANK = { offlong: 0, off: 1, none: 2, on: 3 };
