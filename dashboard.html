@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bảng điều khiển IT</title>
+<title>Dashboard</title>
 <style>
 :root{
   --ink:#1b2a33; --ink2:#52626d; --paper:#e9edf0; --card:#ffffff; --line:#d1d9df; --soft:#f3f5f7;
@@ -143,13 +143,13 @@ td.st .dot{margin-right:6px}
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>Bảng điều khiển IT</h1>
+    <h1>DASHBOARD</h1>
     <div class="meta">
       <span id="updated" role="status">Đang tải dữ liệu…</span>
       <label>Tự làm mới
         <select id="auto" aria-label="Chu kỳ tự làm mới">
-          <option value="0">Tắt</option><option value="30">30 giây</option>
-          <option value="60" selected>1 phút</option><option value="300">5 phút</option>
+          <option value="0">Tắt</option><option value="60">1 phút</option>
+          <option value="180" selected>3 phút</option><option value="300">5 phút</option>
         </select>
       </label>
       <button id="refresh" type="button">Làm mới</button>
@@ -162,7 +162,7 @@ td.st .dot{margin-right:6px}
   <section id="kpis" class="kpis" aria-label="Tổng quan"></section>
 
   <section class="panel" aria-labelledby="fleetTitle">
-    <h2 id="fleetTitle">Bản đồ thiết bị</h2>
+    <h2 id="fleetTitle">Thống kê thiết bị</h2>
     <div class="legend" id="legend"></div>
     <div id="fleet"></div>
   </section>
