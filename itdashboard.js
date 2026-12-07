@@ -9,9 +9,18 @@
  *
  * Cấu hình tùy chọn trong config.json của MeshCentral:
  *   "settings": { "plugins": { "enabled": true,
- *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10 } } }
+ *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "workHours": "08:00-17:30", "workDays": [1,2,3,4,5], "utcOffsetMinutes": 420 } } }
  *
  * metricsMinutes: chu kỳ (phút) yêu cầu agent gửi CPU / RAM / ổ đĩa / uptime. Đặt 0 để tắt.
+ *
+ * Giờ làm việc và máy "luôn bật" (phân biệt tắt máy bình thường với mất kết nối bất thường):
+ *   workHours (mặc định "08:00-17:30"), workDays (0 = Chủ nhật ... 6 = Thứ bảy; mặc định [1,2,3,4,5]),
+ *   utcOffsetMinutes (múi giờ dùng để tính giờ làm việc; mặc định 420 = UTC+7),
+ *   alwaysOnMinutes (mặc định 5): máy gắn thẻ always-on / luon-bat / 24x7 offline quá số phút này thì báo bất thường,
+ *   officeOfflineMinutes (mặc định 15): máy văn phòng rớt mạng trong giờ làm việc quá số phút này thì báo bất thường,
+ *   endGraceMinutes (mặc định 30): tắt máy trong khoảng này trước giờ tan làm vẫn coi là bình thường,
+ *   restartGraceMinutes (mặc định 10): bỏ qua biến động ngay sau khi MeshCentral khởi động lại,
+ *   alwaysOnTags: danh sách thẻ bổ sung được coi là máy luôn bật.
  * Phần chạy trên agent nằm ở modules_meshcore/itdashboard.js (MeshCentral tự nạp vào agent khi khởi động).
  */
 "use strict";
@@ -121,6 +130,28 @@ module.exports.itdashboard = function (parent) {
     };
 
     // ---- Cấu hình ----
+    function parseWork(v) {
+        var m = /^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$/.exec(String(v == null ? '' : v));
+        if (m) {
+            var a = Number(m[1]) * 60 + Number(m[2]), b = Number(m[3]) * 60 + Number(m[4]);
+            if (Number(m[1]) < 24 && Number(m[3]) < 24 && Number(m[2]) < 60 && Number(m[4]) < 60 && a < b) return [a, b];
+        }
+        return [8 * 60, 17 * 60 + 30];
+    }
+    function parseDays(v) {
+        var out = [];
+        if (Array.isArray(v)) v.forEach(function (d) { d = Number(d); if (d === Math.floor(d) && d >= 0 && d <= 6 && out.indexOf(d) < 0) out.push(d); });
+        return out.length ? out.sort() : [1, 2, 3, 4, 5];
+    }
+    // Chuẩn hóa thẻ để so khớp: "Luôn bật" -> "luon-bat", "Always-On" -> "always-on"
+    function normTag(t) {
+        return String(t).toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    }
+    function parseTags(v) {
+        var out = ['always-on', 'luon-bat', '24x7'];
+        if (Array.isArray(v)) v.forEach(function (t) { t = normTag(t); if (t && out.indexOf(t) < 0) out.push(t); });
+        return out;
+    }
     function getCfg() {
         var c = {};
         try {
@@ -132,17 +163,27 @@ module.exports.itdashboard = function (parent) {
             offlineDays: num(c.offlineDays != null ? c.offlineDays : c.offlinedays, 7, 1, 365),
             sampleMinutes: num(c.sampleMinutes != null ? c.sampleMinutes : c.sampleminutes, 5, 1, 60),
             keepDays: num(c.keepDays != null ? c.keepDays : c.keepdays, 7, 1, 30),
-            metricsMinutes: num(c.metricsMinutes != null ? c.metricsMinutes : c.metricsminutes, 10, 0, 1440)
+            metricsMinutes: num(c.metricsMinutes != null ? c.metricsMinutes : c.metricsminutes, 10, 0, 1440),
+            utcOffsetMinutes: num(c.utcOffsetMinutes, 420, -720, 840),
+            work: parseWork(c.workHours),
+            workDays: parseDays(c.workDays),
+            alwaysOnMinutes: num(c.alwaysOnMinutes, 5, 1, 1440),
+            officeOfflineMinutes: num(c.officeOfflineMinutes, 15, 1, 1440),
+            endGraceMinutes: num(c.endGraceMinutes, 30, 0, 240),
+            restartGraceMinutes: num(c.restartGraceMinutes, 10, 0, 120),
+            alwaysOnTags: parseTags(c.alwaysOnTags)
         };
     }
 
     // ---- Trạng thái lưu file: lịch sử số máy online + thời điểm đổi trạng thái ----
-    var state = { v: 1, hist: [], since: {} };
+    var state = { v: 1, hist: [], since: {}, starts: [] };
+    var startedAt = Date.now(); // thời điểm plugin (cùng MeshCentral) khởi động
     var statePath = path.join(obj.meshServer.datapath || __dirname, 'itdashboard-state.json');
     try {
         var raw = JSON.parse(fs.readFileSync(statePath, 'utf8'));
         if (raw && Array.isArray(raw.hist)) state.hist = raw.hist;
         if (raw && raw.since && typeof raw.since === 'object') state.since = raw.since;
+        if (raw && Array.isArray(raw.starts)) state.starts = raw.starts.filter(function (t) { return typeof t === 'number' && isFinite(t); });
     } catch (e) { /* lần chạy đầu chưa có file */ }
 
     function saveState() {
@@ -386,6 +427,7 @@ module.exports.itdashboard = function (parent) {
                 if (err) return;
                 try { // lỗi trong callback bất đồng bộ không được làm sập MeshCentral
                 var now = Date.now(), on = 0, tot = 0, seen = {};
+                var inGrace = (now - startedAt) < getCfg().restartGraceMinutes * 60000; // agent chưa kịp kết nối lại sau khi server khởi động
                 nodes.forEach(function (n) {
                     if (!n || !n._id) return;
                     var info = nodeInfo(n, meshes);
@@ -394,7 +436,7 @@ module.exports.itdashboard = function (parent) {
                     seen[n._id] = 1;
                     var cur = info.online ? 1 : 0, p = state.since[n._id];
                     if (!p) state.since[n._id] = [cur, 0];            // lần đầu thấy: chưa biết thời điểm đổi trạng thái
-                    else if (p[0] !== cur) state.since[n._id] = [cur, now];
+                    else if (p[0] !== cur) { if (!(inGrace && cur === 0)) state.since[n._id] = [cur, now]; } // trong khoảng ân hạn không coi là máy vừa offline
                 });
                 Object.keys(state.since).forEach(function (id) { if (!seen[id]) delete state.since[id]; });
                 if (tot > 0) state.hist.push([now, on, tot]);
@@ -409,6 +451,13 @@ module.exports.itdashboard = function (parent) {
     var samplerStarted = false;
     function startSampler() {
         if (samplerStarted) return; samplerStarted = true;
+        // Ghi lại lúc MeshCentral khởi động để biểu đồ đánh dấu và loại các mẫu tụt giả
+        try {
+            var keep = Date.now() - getCfg().keepDays * 86400000;
+            state.starts = state.starts.filter(function (t) { return t >= keep; });
+            state.starts.push(startedAt);
+            saveState();
+        } catch (e) { }
         // Chờ 2 phút sau khi server khởi động để agent kịp kết nối lại, tránh ghi mẫu "tụt" giả
         var first = setTimeout(function () {
             sample();
@@ -463,7 +512,13 @@ module.exports.itdashboard = function (parent) {
         return {
             generatedAt: now, offlineDays: cfg.offlineDays, sampleMinutes: cfg.sampleMinutes, metricsMinutes: cfg.metricsMinutes,
             isAdmin: full, groups: groups, devices: devices,
-            history: full ? state.hist : null
+            history: full ? state.hist : null,
+            starts: full ? state.starts : [],
+            policy: {
+                utc: cfg.utcOffsetMinutes, start: cfg.work[0], end: cfg.work[1], days: cfg.workDays,
+                alwaysMin: cfg.alwaysOnMinutes, officeMin: cfg.officeOfflineMinutes, endGraceMin: cfg.endGraceMinutes,
+                restartGraceMin: cfg.restartGraceMinutes, alwaysTags: cfg.alwaysOnTags
+            }
         };
     }
 

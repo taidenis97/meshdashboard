@@ -33,7 +33,7 @@ button:hover{background:var(--soft)}
 .msg{border:1px solid var(--long);border-radius:6px;padding:10px 14px;margin-bottom:14px;background:var(--card)}
 .msg[hidden]{display:none}
 
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px}
 .kpi{all:unset;box-sizing:border-box;cursor:pointer;padding:14px 18px;background:var(--card);display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;box-shadow:1px 0 0 0 var(--line),0 1px 0 0 var(--line)}
 .kpi:hover{background:var(--soft)}
 .kpi:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
@@ -108,6 +108,36 @@ td.st .dot{margin-right:6px}
 .mig .bar2 i{display:block;height:100%}
 .mig .bar2 .lin{background:var(--on)} .mig .bar2 .win{background:var(--none)}
 .mig .sub{margin-top:6px;font-size:12px;color:var(--ink2)}
+
+.dot.abn{background:var(--long);box-shadow:0 0 0 3px rgba(196,68,58,.28)}
+.dot.s3{background:var(--long)} .dot.s2{background:var(--off)} .dot.s1{background:var(--none)}
+.cell.abn{--c:var(--long);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--long)}
+.chip{display:inline-block;font-size:11px;line-height:1.4;border:1px solid var(--line);border-radius:9px;padding:0 7px;margin-left:6px;color:var(--ink2);vertical-align:middle}
+.abn-why{font-size:12px;color:var(--long);font-weight:600}
+.tabs button.zero{color:var(--ink2)}
+.list .why{font-size:12px;color:var(--ink2)}
+.sevd{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+
+/* In / lưu PDF làm báo cáo: giữ màu, ẩn điều khiển, bố cục ngang A4 */
+@page{size:A4 landscape;margin:10mm}
+@media print{
+  :root{--ink:#1b2a33;--ink2:#52626d;--paper:#fff;--card:#fff;--line:#c9d1d7;--soft:#f3f5f7;--on:#2a8a68;--off:#d9902f;--long:#c4443a;--none:#8d9ba6;--acc:#1d5f8c}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body{background:#fff}
+  .wrap{max-width:none;padding:0}
+  .top .meta label,.top .meta button,.top .meta a,.filters,.range,.note button,#error{display:none!important}
+  .two{grid-template-columns:1fr 1fr!important;gap:10px}
+  .panel{padding:12px 14px;margin-bottom:10px}
+  .panel,.kpis,.grp{break-inside:avoid}
+  #tablePanel{break-inside:auto}
+  tr{break-inside:avoid}
+  thead{display:table-header-group}
+  .scroll{overflow:visible}
+  table{min-width:0;font-size:11px}
+  th,td{padding:4px 6px}
+  .cell:hover{transform:none}
+  a{color:inherit;text-decoration:none}
+}
 </style>
 </head>
 <body>
@@ -171,7 +201,7 @@ td.st .dot{margin-right:6px}
     <div class="filters">
       <input id="q" type="search" placeholder="Tìm theo tên, IP, nhóm, thẻ" aria-label="Tìm thiết bị">
       <select id="fStatus" aria-label="Lọc theo trạng thái">
-        <option value="all">Mọi trạng thái</option><option value="on">Online</option>
+        <option value="all">Mọi trạng thái</option><option value="on">Online</option><option value="abn">Offline bất thường</option>
         <option value="off">Offline dưới ngưỡng</option><option value="offlong">Offline lâu</option>
         <option value="none">Không có agent</option>
       </select>
@@ -208,7 +238,7 @@ td.st .dot{margin-right:6px}
 var API = 'pluginadmin.ashx?pin=itdashboard&data=1';
 var LIMIT = 200;
 var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: 'all', fam: 'all', res: false, bl: 'all', ag: false,
-          sortKey: 'status', sortDir: 1, tab: 'long', range: '24h', timer: null };
+          sortKey: 'status', sortDir: 1, tab: 'all', tabUser: false, attMore: false, range: '24h', timer: null };
 var $ = function (id) { return document.getElementById(id); };
 
 function h(tag, props) {
@@ -246,6 +276,20 @@ function fmtDur(ms) {
   if (hr < 48) return hr + ' giờ';
   return Math.floor(hr / 24) + ' ngày';
 }
+function pad2(n) { return n < 10 ? '0' + n : String(n); }
+// Chuẩn hóa thẻ: "Luôn bật" -> "luon-bat" (khớp cách server chuẩn hóa)
+function normTag(t) { return String(t).toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
+// Giờ làm việc tính theo múi giờ cấu hình (utcOffsetMinutes) chứ không theo múi giờ của trình duyệt
+function localParts(t) { var sh = t + S.data.policy.utc * 60000, dt = new Date(sh); return { day: dt.getUTCDay(), min: dt.getUTCHours() * 60 + dt.getUTCMinutes(), dayIdx: Math.floor(sh / 86400000), dt: dt }; }
+function isWorkTime(t) { var P = S.data.policy, l = localParts(t); return P.days.indexOf(l.day) >= 0 && l.min >= P.start && l.min < P.end; }
+// "08:12 hôm nay" / "17:45 hôm qua" / "16:25 6/12"
+function fmtAt(t) {
+  if (!t) return '—';
+  var l = localParts(t), n = localParts(S.data.generatedAt), hm = pad2(l.dt.getUTCHours()) + ':' + pad2(l.dt.getUTCMinutes());
+  if (l.dayIdx === n.dayIdx) return hm + ' hôm nay';
+  if (l.dayIdx === n.dayIdx - 1) return hm + ' hôm qua';
+  return hm + ' ' + l.dt.getUTCDate() + '/' + (l.dt.getUTCMonth() + 1);
+}
 function fmtTime(t) { return t ? new Date(t).toLocaleString('vi-VN') : '—'; }
 function shortIp(ip) {
   if (!ip) return '';
@@ -262,12 +306,13 @@ function meter(pct, level) { return h('span', { class: 'mt' + (level ? ' ' + lev
 // nên KHÔNG được mã hóa mã máy (mã hóa thành %24, %40 sẽ làm mất gotonode và trang thiết bị hiện trống).
 function link(d) { return /^[A-Za-z0-9@$]+$/.test(d.id) ? './?viewmode=10&gotonode=' + d.id : './'; }
 
-var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent' };
-var RANK = { offlong: 0, off: 1, none: 2, on: 3 };
+var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent', abn: 'Offline bất thường' };
+var RANK = { abn: -1, offlong: 0, off: 1, none: 2, on: 3 };
+var SEV_TEXT = { 3: 'Nghiêm trọng', 2: 'Cần xử lý', 1: 'Lưu ý' };
 
 // ---------- chuẩn bị dữ liệu ----------
 function prep() {
-  var d = S.data, now = d.generatedAt, limit = d.offlineDays * 86400000;
+  var d = S.data, now = d.generatedAt, limit = d.offlineDays * 86400000, P = d.policy;
   S.devs = d.devices.map(function (x) {
     var cls, offAt = x.since || x.last || 0, offFor = 0;
     if (x.kind !== 'agent') cls = 'none';
@@ -288,13 +333,27 @@ function prep() {
     else if (unk.length) ss = 'unknown';
     else ss = 'ok';
     x.cls = cls; x.offAt = offAt; x.offFor = offFor; x.bad = bad; x.unk = unk; x.secState = ss;
+    // Máy gắn thẻ always-on / luon-bat / 24x7: offline quá alwaysMin phút là báo ngay.
+    // Máy văn phòng: chỉ bất thường khi rớt kết nối TRONG giờ làm việc (tắt máy cuối ngày, ngoài giờ, cuối tuần là bình thường).
+    // Chỉ tin thời điểm offline do plugin tự ghi nhận (since); "kết nối cuối" chỉ là mốc ước lượng nên không dùng để kết luận bất thường.
+    x.preciseOff = x.since > 0;
+    x.alwaysOn = (x.tags || []).some(function (t) { return P.alwaysTags.indexOf(normTag(t)) >= 0; });
+    x.abn = null; x.abnWhy = '';
+    if (x.kind === 'agent' && !x.on) {
+      if (x.alwaysOn) {
+        if (!offAt || offFor >= P.alwaysMin * 60000) { x.abn = 'always'; x.abnWhy = 'máy luôn bật bị mất kết nối'; }
+      } else if (cls === 'off' && x.preciseOff && offFor >= P.officeMin * 60000 && isWorkTime(offAt) && localParts(offAt).min < P.end - P.endGraceMin) {
+        x.abn = 'work'; x.abnWhy = 'rớt kết nối trong giờ làm việc';
+      }
+    }
+    x.vc = x.abn ? 'abn' : cls;
     x.group = d.groups[x.g] ? d.groups[x.g].name : '';
     return x;
   });
   // Tài nguyên (CPU/RAM/ổ đĩa/uptime) do agent gửi về. Số liệu quá hạn thì không dùng để cảnh báo.
   var staleMs = Math.max(3 * (d.metricsMinutes || 10), 30) * 60000;
   S.devs.forEach(function (x) {
-    var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = [];
+    var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = []; x.resCrit = false;
     if (!m) return;
     x.mxFresh = x.cls === 'on' && (d.generatedAt - m.t) < staleMs;
     if (m.mt > 0 && m.mf != null) x.ramPct = Math.round(100 * (m.mt - m.mf) / m.mt);
@@ -304,7 +363,7 @@ function prep() {
     if (x.mxFresh) {
       ds.forEach(function (k) {
         var fp = Math.round(100 * k.f / k.t);
-        if (fp <= 15 || k.f < 10 * 1073741824) x.resWarn.push('ổ ' + k.n + ' còn ' + fmtBytes(k.f) + ' (' + fp + '%)');
+        if (fp <= 15 || k.f < 10 * 1073741824) { x.resWarn.push('ổ ' + k.n + ' còn ' + fmtBytes(k.f) + ' (' + fp + '%)'); if (fp <= 10) x.resCrit = true; }
       });
       if (x.ramPct != null && x.ramPct >= 90) x.resWarn.push('RAM ' + x.ramPct + '%');
       var sx = m.s || {}, upDays = Math.floor((m.u + (d.generatedAt - m.t) / 1000) / 86400);
@@ -343,9 +402,11 @@ function prep() {
 }
 
 function counts() {
-  var c = { agent: 0, on: 0, off: 0, offlong: 0, none: 0, sec: 0, secUnk: 0, secOk: 0, eol: 0, agBad: 0, agOld: 0, agUnk: 0, resBad: 0, mxN: 0, win: 0, lin: 0, mint: 0, linOff: 0 };
+  var c = { abn: 0, abnAlways: 0, abnWork: 0, issues: 0, agent: 0, on: 0, off: 0, offlong: 0, none: 0, sec: 0, secUnk: 0, secOk: 0, eol: 0, agBad: 0, agOld: 0, agUnk: 0, resBad: 0, mxN: 0, win: 0, lin: 0, mint: 0, linOff: 0 };
   S.devs.forEach(function (x) {
     c[x.cls]++;
+    if (x.abn) { c.abn++; if (x.abn === 'always') c.abnAlways++; else c.abnWork++; }
+    if (issuesOf(x).length) c.issues++;
     if (x.kind === 'agent') c.agent++;
     if (x.secState === 'warn') c.sec++;
     else if (x.secState === 'unknown') c.secUnk++;
@@ -377,6 +438,7 @@ function renderKpis() {
   var items = [
     { n: c.agent, l: 'Thiết bị có agent', s: c.none ? c.none + ' thiết bị không có agent' : d.groups.length + ' nhóm', f: {} },
     { n: c.on, dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
+    { n: c.abn, dot: 'abn', l: 'Mất kết nối bất thường', s: c.abnAlways + ' máy luôn bật · ' + c.abnWork + ' máy văn phòng', f: { status: 'abn' } },
     { n: c.off, dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
     { n: c.offlong, dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
     { n: c.eol, l: 'OS hết hỗ trợ', f: { eol: true } },
@@ -394,7 +456,7 @@ function renderKpis() {
 function renderFleet() {
   var d = S.data, box = $('fleet'), lg = $('legend');
   clear(lg);
-  [['on', 'Online'], ['off', 'Offline dưới ' + d.offlineDays + ' ngày'], ['offlong', 'Offline từ ' + d.offlineDays + ' ngày'], ['none', 'Không có agent']]
+  [['on', 'Online'], ['abn', 'Mất kết nối bất thường'], ['off', 'Offline dưới ' + d.offlineDays + ' ngày'], ['offlong', 'Offline từ ' + d.offlineDays + ' ngày'], ['none', 'Không có agent']]
     .forEach(function (x) { lg.append(h('span', null, h('span', { class: 'dot ' + x[0] }), x[1])); });
   clear(box);
   if (!d.groups.length) { box.append(h('div', { class: 'empty', text: 'Chưa có thiết bị nào mà bạn có quyền xem.' })); return; }
@@ -405,13 +467,13 @@ function renderFleet() {
   });
   order.forEach(function (gi) {
     var list = byG[gi].slice().sort(function (a, b) {
-      return (RANK[a.cls] - RANK[b.cls]) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+      return (RANK[a.vc] - RANK[b.vc]) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
     });
     var on = list.filter(function (x) { return x.cls === 'on'; }).length;
     var agentTotal = list.filter(function (x) { return x.kind === 'agent'; }).length;
     var cells = h('div', { class: 'cells' }, list.map(function (x) {
-      var tip = x.name + ' · ' + STATUS_TEXT[x.cls] + (x.cls === 'off' || x.cls === 'offlong' ? ' ' + fmtDur(x.offFor) : '');
-      return h('a', { class: 'cell ' + x.cls, href: link(x), target: '_blank', rel: 'noopener', title: tip, 'aria-label': tip });
+      var tip = x.name + ' · ' + STATUS_TEXT[x.vc] + (x.cls === 'off' || x.cls === 'offlong' ? ' từ ' + (x.offAt ? fmtAt(x.offAt) : '?') + ' (' + fmtDur(x.offFor) + ')' : '');
+      return h('a', { class: 'cell ' + x.vc, href: link(x), target: '_blank', rel: 'noopener', title: tip, 'aria-label': tip });
     }));
     box.append(h('div', { class: 'grp' },
       h('div', { class: 'gn', text: d.groups[gi].name }),
@@ -442,10 +504,30 @@ function renderTrend() {
     var tx = sv('text', { x: pl - 6, y: yy + 4, 'text-anchor': 'end' }); tx.textContent = String(v); svg.append(tx);
   }
   // trục X: 5 mốc đều nhau trên cả cửa sổ
+  // Vùng ngoài giờ làm việc (xám nhạt): ban đêm, cuối tuần máy tắt là bình thường
+  var stepT = S.range === '24h' ? 900000 : 3600000, segStart = null;
+  for (var tq = t0; tq <= t1 + stepT; tq += stepT) {
+    var nw = tq <= t1 && !isWorkTime(tq);
+    if (nw && segStart == null) segStart = tq;
+    if (!nw && segStart != null) {
+      svg.append(sv('rect', { x: x(segStart).toFixed(1), y: pt, width: Math.max(0, x(Math.min(tq, t1)) - x(segStart)).toFixed(1), height: H - pt - pb, fill: 'var(--soft)', opacity: 0.9 }));
+      segStart = null;
+    }
+  }
+  // Mốc MeshCentral khởi động lại: agent chưa kịp kết nối lại nên số máy online tụt giả
+  var grace = (d.policy.restartGraceMin || 0) * 60000, starts = d.starts || [];
+  starts.forEach(function (st) {
+    if (st < t0 || st > t1) return;
+    var xs = x(st), xe = x(Math.min(st + grace, t1)), right = xs > W - 150;
+    svg.append(sv('rect', { x: xs.toFixed(1), y: pt, width: Math.max(2, xe - xs).toFixed(1), height: H - pt - pb, fill: 'var(--none)', opacity: 0.35 }));
+    svg.append(sv('line', { x1: xs.toFixed(1), x2: xs.toFixed(1), y1: pt, y2: H - pb, stroke: 'var(--none)', 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
+    var rt = sv('text', { x: (right ? xs - 3 : xs + 3).toFixed(1), y: pt + 10, 'text-anchor': right ? 'end' : 'start' });
+    rt.textContent = 'MeshCentral khởi động lại';
+    var ttl = sv('title', {}); ttl.textContent = new Date(st).toLocaleString('vi-VN'); rt.append(ttl); svg.append(rt);
+  });
   var fmtX = function (t) {
-    var dt = new Date(t);
-    return S.range === '24h' ? dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-                             : dt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+    var l = localParts(t);
+    return S.range === '24h' ? pad2(l.dt.getUTCHours()) + ':' + pad2(l.dt.getUTCMinutes()) : pad2(l.dt.getUTCDate()) + '/' + pad2(l.dt.getUTCMonth() + 1);
   };
   for (var i = 0; i <= 4; i++) {
     var tt = t0 + span * i / 4, xx = x(tt);
@@ -466,13 +548,38 @@ function renderTrend() {
     var tt2 = sv('title', {}); tt2.textContent = new Date(p[0]).toLocaleString('vi-VN') + ': ' + p[1] + '/' + p[2] + ' máy online'; c.append(tt2); svg.append(c);
   });
   box.append(svg);
-  var low = pts.reduce(function (m, p) { return p[1] < m[1] ? p : m; }, pts[0]);
-  box.append(h('p', { class: 'muted', text: 'Thấp nhất: ' + low[1] + '/' + low[2] + ' máy lúc ' + new Date(low[0]).toLocaleString('vi-VN') + '. Hiện tại: ' + last[1] + '/' + last[2] + ' máy (mẫu lúc ' + new Date(last[0]).toLocaleTimeString('vi-VN') + ').' }));
+  var inGrace = function (t) { return starts.some(function (st) { return t >= st && t < st + grace; }); };
+  var cand = pts.filter(function (p) { return isWorkTime(p[0]) && !inGrace(p[0]); });
+  var P = d.policy, wh = pad2(Math.floor(P.start / 60)) + ':' + pad2(P.start % 60) + '–' + pad2(Math.floor(P.end / 60)) + ':' + pad2(P.end % 60), lowTxt;
+  if (cand.length) {
+    var low = cand.reduce(function (m, p) { return p[1] < m[1] ? p : m; }, cand[0]);
+    lowTxt = 'Thấp nhất trong giờ làm việc (' + wh + '): ' + low[1] + '/' + low[2] + ' máy lúc ' + fmtAt(low[0]) + '.';
+  } else lowTxt = 'Chưa có mẫu trong giờ làm việc (' + wh + ').';
+  box.append(h('p', { class: 'muted', text: lowTxt + ' Hiện tại: ' + last[1] + '/' + last[2] + ' máy (mẫu lúc ' + fmtAt(last[0]) + ').' }));
+  box.append(h('p', { class: 'note', text: 'Vùng xám nhạt: ngoài giờ làm việc. Dải xám đậm: MeshCentral khởi động lại (các mẫu trong ' + P.restartGraceMin + ' phút đó không tính vào mục “thấp nhất”). Mốc khởi động chỉ được ghi từ phiên bản này trở đi.' }));
 }
 
+// Mọi vấn đề của một máy, xếp theo mức độ: 3 nghiêm trọng, 2 cần xử lý, 1 lưu ý
+function issuesOf(x) {
+  var r = [];
+  if (x.abn) r.push({ sev: 3, text: x.abnWhy + ' từ ' + fmtAt(x.offAt) + ' (' + fmtDur(x.offFor) + ')' });
+  else if (x.cls === 'offlong') r.push({ sev: 3, text: 'offline ' + fmtDur(x.offFor) });
+  if (x.secState === 'warn') r.push({ sev: 3, text: 'bảo mật: ' + x.bad.join(', ') });
+  if (x.resWarn.length) r.push({ sev: x.resCrit ? 3 : 2, text: x.resWarn.join(', ') });
+  if (x.eol) r.push({ sev: 1, text: x.os + ' hết hỗ trợ' });
+  if (x.agOld) r.push({ sev: 1, text: 'agent bản cũ' });
+  return r.sort(function (a, b) { return b.sev - a.sev; });
+}
 function attentionList(kind) {
   var list;
-  if (kind === 'long') {
+  if (kind === 'all') {
+    list = S.devs.map(function (x) { var is = issuesOf(x); return is.length ? [x, is.map(function (i) { return i.text; }).join(' · '), is[0].sev] : null; })
+      .filter(Boolean).sort(function (a, b) { return (b[2] - a[2]) || (a[0].name.toLowerCase() < b[0].name.toLowerCase() ? -1 : 1); });
+  } else if (kind === 'abn') {
+    list = S.devs.filter(function (x) { return x.abn; })
+      .sort(function (a, b) { return (a.abn === b.abn ? 0 : (a.abn === 'always' ? -1 : 1)) || (b.offFor - a.offFor); })
+      .map(function (x) { return [x, x.abnWhy + ' · từ ' + fmtAt(x.offAt) + ' (' + fmtDur(x.offFor) + ')']; });
+  } else if (kind === 'long') {
     list = S.devs.filter(function (x) { return x.cls === 'offlong'; }).sort(function (a, b) { return b.offFor - a.offFor; })
       .map(function (x) { return [x, 'offline ' + fmtDur(x.offFor)]; });
   } else if (kind === 'sec') {
@@ -491,13 +598,14 @@ function attentionList(kind) {
 }
 function renderAttention() {
   var c = counts(), tabs = $('tabs'), box = $('attention');
-  var defs = [['long', 'Offline lâu', c.offlong, { status: 'offlong' }], ['sec', 'Cảnh báo BM', c.sec, { sec: 'warn' }],
+  var defs = [['all', 'Tất cả', c.issues, {}], ['abn', 'Mất kết nối', c.abn, { status: 'abn' }], ['long', 'Offline lâu', c.offlong, { status: 'offlong' }], ['sec', 'Cảnh báo BM', c.sec, { sec: 'warn' }],
               ['secunk', 'Chưa kiểm tra BM', c.secUnk, { sec: 'unknown' }], ['eol', 'OS hết hỗ trợ', c.eol, { eol: true }],
               ['res', 'Sức khỏe máy', c.resBad, { res: true }], ['ag', 'Agent', c.agBad, { ag: true }]];
+  if (!S.tabUser || !defs.some(function (t) { return t[0] === S.tab; })) S.tab = 'all'; // mặc định mở danh sách gộp theo mức độ
   clear(tabs);
   defs.forEach(function (t) {
-    tabs.append(h('button', { type: 'button', role: 'tab', 'aria-selected': String(S.tab === t[0]), text: t[1] + ' (' + t[2] + ')',
-      onclick: function () { S.tab = t[0]; renderAttention(); } }));
+    tabs.append(h('button', { type: 'button', role: 'tab', class: t[2] ? null : 'zero', 'aria-selected': String(S.tab === t[0]), text: t[1] + ' (' + t[2] + ')',
+      onclick: function () { S.tab = t[0]; S.tabUser = true; S.attMore = false; renderAttention(); } }));
   });
   clear(box);
   var cur = defs.filter(function (t) { return t[0] === S.tab; })[0], list = attentionList(S.tab);
@@ -505,13 +613,22 @@ function renderAttention() {
     box.append(h('div', { class: 'empty', text: (S.tab === 'res' && !c.mxN) ? 'Chưa nhận được số liệu tài nguyên từ agent nào. Sau khi cập nhật plugin cần restart MeshCentral, các agent sẽ nạp module mới khi kết nối lại và gửi số liệu sau vài phút.' : 'Không có thiết bị nào cần xử lý ở mục này.' }));
     return;
   }
-  box.append(h('ul', { class: 'list' }, list.slice(0, 10).map(function (p) {
+  var isAll = S.tab === 'all', lim = isAll && S.attMore ? 100 : 10;
+  box.append(h('ul', { class: 'list' }, list.slice(0, lim).map(function (p) {
     return h('li', null,
       h('span', null, h('a', { href: link(p[0]), target: '_blank', rel: 'noopener', text: p[0].name }), h('span', { class: 'muted', text: ' · ' + p[0].group }),
-        p[0].desc ? h('div', { class: 'muted', style: 'font-size:12px', text: p[0].desc }) : null),
-      h('span', { class: 'd', text: p[1] }));
+        p[0].alwaysOn ? h('span', { class: 'chip', text: 'luôn bật' }) : null,
+        p[0].desc ? h('div', { class: 'muted', style: 'font-size:12px', text: p[0].desc }) : null,
+        isAll ? h('div', { class: 'why', text: p[1] }) : null),
+      isAll ? h('span', { class: 'd sevd' }, h('span', { class: 'dot s' + p[2] }), SEV_TEXT[p[2]]) : h('span', { class: 'd', text: p[1] }));
   })));
-  if (list.length > 10) box.append(h('p', { class: 'note' }, h('button', { type: 'button', text: 'Xem cả ' + list.length + ' thiết bị trong bảng', onclick: function () { setFilters(cur[3]); } })));
+  if (list.length > 10) box.append(h('p', { class: 'note' }, isAll
+    ? h('button', { type: 'button', text: S.attMore ? 'Thu gọn' : 'Xem thêm ' + (Math.min(list.length, 100) - 10) + ' thiết bị', onclick: function () { S.attMore = !S.attMore; renderAttention(); } })
+    : h('button', { type: 'button', text: 'Xem cả ' + list.length + ' thiết bị trong bảng', onclick: function () { setFilters(cur[3]); } })));
+  if (S.tab === 'abn') {
+    var Pp = S.data.policy, hrs = pad2(Math.floor(Pp.start / 60)) + ':' + pad2(Pp.start % 60) + '–' + pad2(Math.floor(Pp.end / 60)) + ':' + pad2(Pp.end % 60);
+    box.append(h('p', { class: 'note', text: 'Máy gắn thẻ always-on (hoặc luon-bat, 24x7) offline quá ' + Pp.alwaysMin + ' phút là bất thường. Máy khác chỉ bị coi là bất thường khi rớt kết nối trong giờ làm việc (' + hrs + ') quá ' + Pp.officeMin + ' phút; tắt máy cuối ngày, ngoài giờ hoặc cuối tuần là bình thường. Chỉ xác định được khi plugin đã theo dõi lúc máy chuyển sang offline.' }));
+  }
   if (S.tab === 'eol') box.append(h('p', { class: 'note', text: 'Windows 10 bị tính là hết hỗ trợ từ 14/10/2025, trừ bản LTSC hoặc máy đã mua gia hạn bảo mật (ESU).' }));
   if (S.tab === 'sec' || S.tab === 'secunk') box.append(h('p', { class: 'note', text: 'Chỉ áp dụng cho máy Windows báo trạng thái Windows Security Center. “Đạt kiểm tra cơ bản” chỉ nghĩa là Antivirus, Tường lửa, Cập nhật đều OK; chưa gồm bản vá, EDR, BitLocker. Máy chưa có dữ liệu không được coi là an toàn.' }));
   if (S.tab === 'res') box.append(h('p', { class: 'note', text: 'Cảnh báo khi: ổ đĩa còn dưới 15% hoặc dưới 10 GB; RAM dùng từ 90%; máy chờ khởi động lại; chạy liên tục từ 30 ngày; Windows Defender (khi là phần mềm diệt virus chính) tắt bảo vệ thời gian thực hoặc mẫu virus cũ từ 7 ngày. Chỉ xét máy đang online có số liệu mới.' }));
@@ -550,7 +667,7 @@ function renderDistributions() {
   // Tỷ lệ Linux / Windows: một thanh duy nhất, chi tiết từng phiên bản đã có ở bảng bên dưới
   var c = counts(), tot = c.win + c.lin, m = $('migr'); clear(m);
   if (!tot) return;
-  var pct = Math.round(c.lin * 100 / tot), other = agDevs.length - tot, sub = 'Windows ' + c.win + ' · Linux ' + c.lin;
+  var pct = Math.round(c.lin * 100 / tot), other = agDevs.length - tot, sub = c.win + ' Windows · ' + c.lin + ' Linux';
   if (other > 0) sub += ' · khác ' + other;
   if (c.linOff > 0) sub += ' · ' + c.linOff + ' máy Linux đang offline';
   m.append(h('div', { class: 'h' }, h('b', { text: 'Tỷ lệ Linux / Windows' }), h('b', { text: 'Linux ' + pct + '%' })),
@@ -571,7 +688,7 @@ function renderHead() {
 }
 function sortVal(x, k) {
   switch (k) {
-    case 'status': return RANK[x.cls];
+    case 'status': return RANK[x.vc];
     case 'name': return x.name.toLowerCase();
     case 'group': return x.group.toLowerCase();
     case 'os': return x.os.toLowerCase();
@@ -590,7 +707,7 @@ function renderTable() {
   S.status = $('fStatus').value; S.group = $('fGroup').value; S.sec = $('fSec').value; S.eol = $('fEol').checked;
   S.fam = $('fFam').value; S.ag = $('fAg').checked; S.res = $('fRes').checked; S.bl = $('fBl').value;
   var rows = S.devs.filter(function (x) {
-    if (S.status !== 'all' && x.cls !== S.status) return false;
+    if (S.status === 'abn' ? !x.abn : (S.status !== 'all' && x.cls !== S.status)) return false;
     if (S.group !== 'all' && String(x.g) !== S.group) return false;
     if (S.sec !== 'all' && x.secState !== S.sec) return false;
     if (S.fam !== 'all' && x.fam !== S.fam) return false;
@@ -616,7 +733,9 @@ function renderTable() {
     var time;
     if (x.cls === 'on') time = h('span', { class: 'muted', text: 'đang kết nối' });
     else if (x.kind !== 'agent') time = h('span', { class: 'muted', text: '—' });
-    else time = h('span', { title: x.offAt ? 'Lần kết nối cuối: ' + fmtTime(x.offAt) : '', text: x.offAt ? 'Offline ' + fmtDur(x.offFor) : 'Chưa xác định lần kết nối cuối' });
+    else if (x.offAt) time = h('span', null, (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt),
+      h('div', { class: 'muted', style: 'font-size:12px', text: fmtDur(x.offFor) }), x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null);
+    else time = h('span', null, 'Chưa xác định lần kết nối cuối', x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null);
     // Tài nguyên: CPU và uptime chỉ hiện khi số liệu còn mới; RAM và ổ đĩa giữ giá trị gần nhất (mờ) để biết máy offline còn bao nhiêu chỗ
     var m = x.mx, when = m ? 'Số liệu lúc ' + fmtTime(m.t) : 'Chưa nhận được số liệu từ agent',
         dim = m && !x.mxFresh ? 'muted' : '', none = function () { return h('td', { class: 'muted', title: when, text: '—' }); };
@@ -644,8 +763,8 @@ function renderTable() {
       if (parts.length) sec = h('div', null, sec, h('div', { class: 'muted', style: 'font-size:12px', text: parts.join(' · ') }));
     }
     body.append(h('tr', null,
-      h('td', { class: 'st' }, h('span', { class: 'dot ' + x.cls }), STATUS_TEXT[x.cls]),
-      h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
+      h('td', { class: 'st' }, h('span', { class: 'dot ' + x.vc }), STATUS_TEXT[x.vc]),
+      h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.alwaysOn ? h('span', { class: 'chip', text: 'luôn bật' }) : null, x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
       h('td', { text: x.group }),
       h('td', { title: x.osdesc, text: x.os }),
       h('td', { title: 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') },
@@ -694,7 +813,6 @@ $('range').addEventListener('click', function (ev) {
   Array.prototype.forEach.call($('range').children, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
   if (S.data) renderTrend();
 });
-document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 load(); schedule();
 })();
 </script>
