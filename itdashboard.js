@@ -45,8 +45,8 @@ module.exports.itdashboard = function (parent) {
             a.href = 'pluginadmin.ashx?pin=itdashboard&user=1';
             a.target = '_blank';
             a.rel = 'noopener';
-            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí. Bấm đúp để đưa về góc dưới bên phải.';
-            a.textContent = 'Bảng điều khiển IT';
+            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí.';
+            a.textContent = 'Dashboard';
             a.draggable = false;
             a.style.cssText = 'position:fixed;z-index:1000;padding:8px 14px;border-radius:6px;background:#1d5f8c;color:#fff;' +
                 'font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +
