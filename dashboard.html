@@ -694,6 +694,7 @@ $('range').addEventListener('click', function (ev) {
   Array.prototype.forEach.call($('range').children, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
   if (S.data) renderTrend();
 });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 load(); schedule();
 })();
 </script>
