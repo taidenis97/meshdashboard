@@ -16,8 +16,8 @@
  * Giờ làm việc và máy "luôn bật" (phân biệt tắt máy bình thường với mất kết nối bất thường):
  *   workHours (mặc định "08:00-17:30"), workDays (0 = Chủ nhật ... 6 = Thứ bảy; mặc định [1,2,3,4,5]),
  *   utcOffsetMinutes (múi giờ dùng để tính giờ làm việc; mặc định 420 = UTC+7),
- *   alwaysOnMinutes (mặc định 5): máy gắn thẻ always-on / luon-bat / 24x7 offline quá số phút này thì báo bất thường,
- *   officeOfflineMinutes (mặc định 15): máy văn phòng rớt mạng trong giờ làm việc quá số phút này thì báo bất thường,
+ *   alwaysOnMinutes (mặc định 3): máy gắn thẻ always-on / luon-bat / 24x7 offline quá số phút này thì báo bất thường,
+ *   officeOfflineMinutes (mặc định 10): máy văn phòng rớt mạng trong giờ làm việc quá số phút này thì báo bất thường,
  *   endGraceMinutes (mặc định 30): tắt máy trong khoảng này trước giờ tan làm vẫn coi là bình thường,
  *   restartGraceMinutes (mặc định 10): bỏ qua biến động ngay sau khi MeshCentral khởi động lại,
  *   alwaysOnTags: danh sách thẻ bổ sung được coi là máy luôn bật.
@@ -167,9 +167,9 @@ module.exports.itdashboard = function (parent) {
             utcOffsetMinutes: num(c.utcOffsetMinutes, 420, -720, 840),
             work: parseWork(c.workHours),
             workDays: parseDays(c.workDays),
-            alwaysOnMinutes: num(c.alwaysOnMinutes, 5, 1, 1440),
-            officeOfflineMinutes: num(c.officeOfflineMinutes, 15, 1, 1440),
-            endGraceMinutes: num(c.endGraceMinutes, 30, 0, 240),
+            alwaysOnMinutes: num(c.alwaysOnMinutes, 3, 1, 1440),
+            officeOfflineMinutes: num(c.officeOfflineMinutes, 10, 1, 1440),
+            endGraceMinutes: num(c.endGraceMinutes, 10, 0, 240),
             restartGraceMinutes: num(c.restartGraceMinutes, 10, 0, 120),
             alwaysOnTags: parseTags(c.alwaysOnTags)
         };
