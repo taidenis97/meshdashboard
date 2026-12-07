@@ -39,7 +39,7 @@ function cleanGpuList(arr) {
     var out = [], seen = {}, i, name;
     if (!Array.isArray(arr)) return out;
     for (i = 0; i < arr.length && out.length < 4; i++) {
-        name = String(arr[i] == null ? '' : arr[i]).replace(/\s+/g, ' ').trim().slice(0, 80);
+        name = String(arr[i] == null ? '' : arr[i]).replace(/,?\s+(Corporation|Corp\.?|Inc\.?)(?=\s|$)/gi, '').replace(/\s+/g, ' ').trim().slice(0, 80); // bỏ hậu tố hãng cho gọn
         if (!name || seen[name]) continue;
         seen[name] = 1;
         out.push(name);
@@ -102,7 +102,8 @@ function parseLinux(text) {
 var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     "$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;" +
     "$d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
-    "$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n){$v=[int64]$_.AdapterRAM;if($v -gt 0){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
+    // g: tên card màn hình. AdapterRAM của WMI chỉ có 32 bit nên từ 4 GB trở lên không đáng tin, khi đó chỉ hiện tên
+    "$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n -and $n -notmatch 'Remote Display'){$v=[int64]$_.AdapterRAM;if($v -gt 0 -and $v -lt 4290000000){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
     // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
     "$s=@{};try{$m=Get-MpComputerStatus;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}catch{};" +
     // bl: BitLocker ổ C: (0 = chưa bảo vệ, 1 = đang bảo vệ, 2 = không rõ). Không có trên Windows Home

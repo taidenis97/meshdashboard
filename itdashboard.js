@@ -9,15 +9,15 @@
  *
  * Cấu hình tùy chọn trong config.json của MeshCentral:
  *   "settings": { "plugins": { "enabled": true,
- *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "workHours": "08:00-17:30", "workDays": [1,2,3,4,5], "utcOffsetMinutes": 420 } } }
+ *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "workHours": "08:00-17:00", "workDays": [1,2,3,4,5,6], "utcOffsetMinutes": 420 } } }
  *
  * metricsMinutes: chu kỳ (phút) yêu cầu agent gửi CPU / RAM / ổ đĩa / uptime. Đặt 0 để tắt.
  *
  * Giờ làm việc và máy "luôn bật" (phân biệt tắt máy bình thường với mất kết nối bất thường):
- *   workHours (mặc định "08:00-17:30"), workDays (0 = Chủ nhật ... 6 = Thứ bảy; mặc định [1,2,3,4,5]),
+ *   workHours (mặc định "08:00-17:00"), workDays (0 = Chủ nhật ... 6 = Thứ bảy; mặc định [1,2,3,4,5,6] tức thứ Hai đến thứ Bảy),
  *   utcOffsetMinutes (múi giờ dùng để tính giờ làm việc; mặc định 420 = UTC+7),
  *   alwaysOnMinutes (mặc định 3): máy gắn thẻ always-on / luon-bat / 24x7 offline quá số phút này thì báo bất thường,
- *   officeOfflineMinutes (mặc định 10): máy văn phòng rớt mạng trong giờ làm việc quá số phút này thì báo bất thường,
+ *   officeOfflineMinutes (mặc định 5): máy văn phòng rớt mạng trong giờ làm việc quá số phút này thì báo bất thường,
  *   endGraceMinutes (mặc định 30): tắt máy trong khoảng này trước giờ tan làm vẫn coi là bình thường,
  *   restartGraceMinutes (mặc định 10): bỏ qua biến động ngay sau khi MeshCentral khởi động lại,
  *   alwaysOnTags: danh sách thẻ bổ sung được coi là máy luôn bật.
@@ -45,8 +45,8 @@ module.exports.itdashboard = function (parent) {
             a.href = 'pluginadmin.ashx?pin=itdashboard&user=1';
             a.target = '_blank';
             a.rel = 'noopener';
-            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí.';
-            a.textContent = 'Dashboard';
+            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí. Bấm đúp để đưa về góc dưới bên phải.';
+            a.textContent = 'Bảng điều khiển IT';
             a.draggable = false;
             a.style.cssText = 'position:fixed;z-index:1000;padding:8px 14px;border-radius:6px;background:#1d5f8c;color:#fff;' +
                 'font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +
@@ -136,12 +136,12 @@ module.exports.itdashboard = function (parent) {
             var a = Number(m[1]) * 60 + Number(m[2]), b = Number(m[3]) * 60 + Number(m[4]);
             if (Number(m[1]) < 24 && Number(m[3]) < 24 && Number(m[2]) < 60 && Number(m[4]) < 60 && a < b) return [a, b];
         }
-        return [8 * 60, 17 * 60 + 30];
+        return [8 * 60, 17 * 60];
     }
     function parseDays(v) {
         var out = [];
         if (Array.isArray(v)) v.forEach(function (d) { d = Number(d); if (d === Math.floor(d) && d >= 0 && d <= 6 && out.indexOf(d) < 0) out.push(d); });
-        return out.length ? out.sort() : [1, 2, 3, 4, 5];
+        return out.length ? out.sort() : [1, 2, 3, 4, 5, 6];
     }
     // Chuẩn hóa thẻ để so khớp: "Luôn bật" -> "luon-bat", "Always-On" -> "always-on"
     function normTag(t) {
@@ -168,8 +168,8 @@ module.exports.itdashboard = function (parent) {
             work: parseWork(c.workHours),
             workDays: parseDays(c.workDays),
             alwaysOnMinutes: num(c.alwaysOnMinutes, 3, 1, 1440),
-            officeOfflineMinutes: num(c.officeOfflineMinutes, 10, 1, 1440),
-            endGraceMinutes: num(c.endGraceMinutes, 10, 0, 240),
+            officeOfflineMinutes: num(c.officeOfflineMinutes, 5, 1, 1440),
+            endGraceMinutes: num(c.endGraceMinutes, 30, 0, 240),
             restartGraceMinutes: num(c.restartGraceMinutes, 10, 0, 120),
             alwaysOnTags: parseTags(c.alwaysOnTags)
         };
@@ -223,6 +223,13 @@ module.exports.itdashboard = function (parent) {
     function cleanMetrics(c) {
         var o = { t: Date.now(), c: numIn(c.c, 0, 100), mt: numIn(c.mt, 0, 1e15), mf: numIn(c.mf, 0, 1e15), u: numIn(c.u, 0, 3e8), d: [] };
         if (o.mt != null && o.mf != null && o.mf > o.mt) o.mf = o.mt;
+        // g: tên card màn hình (tối đa 4, mỗi tên tối đa 80 ký tự, bỏ ký tự điều khiển và trùng lặp)
+        o.g = [];
+        (Array.isArray(c.g) ? c.g : []).forEach(function (n) {
+            if (o.g.length >= 4) return;
+            n = String(n == null ? '' : n).replace(/[^\x20-\x7E\u00A0-\uFFFF]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+            if (n && o.g.indexOf(n) < 0) o.g.push(n);
+        });
         // s: trạng thái bảo mật mở rộng (Defender, BitLocker, chờ khởi động lại). Chỉ nhận đúng kiểu và đúng khoảng giá trị
         var s = (c.s && typeof c.s === 'object') ? c.s : {};
         o.s = {
