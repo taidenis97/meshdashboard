@@ -813,6 +813,14 @@ $('range').addEventListener('click', function (ev) {
   Array.prototype.forEach.call($('range').children, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
   if (S.data) renderTrend();
 });
+// Làm mới khi chuyển lại tab, focus cửa sổ hoặc bấm Back/Forward từ trang khác
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') onReturn();
+  });
+window.addEventListener('focus', onReturn);
+window.addEventListener('pageshow', function (ev) {
+  if (ev.persisted) onReturn();
+  });  
 load(); schedule();
 })();
 </script>
