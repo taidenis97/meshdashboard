@@ -89,7 +89,7 @@ svg.chart{width:100%;height:auto;display:block}
 .filters input[type=search]{min-width:220px}
 .filters label{display:inline-flex;align-items:center;gap:6px}
 .scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:1180px}
+table{width:100%;border-collapse:collapse;min-width:1280px}
 th,td{text-align:left;padding:7px 10px;border-top:1px solid var(--line);vertical-align:top}
 th{font-weight:600;color:var(--ink2);white-space:nowrap;border-top:0;border-bottom:1px solid var(--line)}
 th button{all:unset;cursor:pointer;font-weight:600}
@@ -199,7 +199,7 @@ td.st .dot{margin-right:6px}
   <section class="panel" id="tablePanel" aria-labelledby="tblTitle">
     <h2 id="tblTitle">Danh sách thiết bị</h2>
     <div class="filters">
-      <input id="q" type="search" placeholder="Tìm theo tên, IP, nhóm, thẻ" aria-label="Tìm thiết bị">
+      <input id="q" type="search" placeholder="Tìm theo tên, IP, GPU, nhóm, thẻ" aria-label="Tìm thiết bị">
       <select id="fStatus" aria-label="Lọc theo trạng thái">
         <option value="all">Mọi trạng thái</option><option value="on">Online</option><option value="abn">Offline bất thường</option>
         <option value="off">Offline dưới ngưỡng</option><option value="offlong">Offline lâu</option>
@@ -277,12 +277,9 @@ function fmtDur(ms) {
   return Math.floor(hr / 24) + ' ngày';
 }
 function pad2(n) { return n < 10 ? '0' + n : String(n); }
-// Chuẩn hóa thẻ: "Luôn bật" -> "luon-bat" (khớp cách server chuẩn hóa)
 function normTag(t) { return String(t).toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
-// Giờ làm việc tính theo múi giờ cấu hình (utcOffsetMinutes) chứ không theo múi giờ của trình duyệt
 function localParts(t) { var sh = t + S.data.policy.utc * 60000, dt = new Date(sh); return { day: dt.getUTCDay(), min: dt.getUTCHours() * 60 + dt.getUTCMinutes(), dayIdx: Math.floor(sh / 86400000), dt: dt }; }
 function isWorkTime(t) { var P = S.data.policy, l = localParts(t); return P.days.indexOf(l.day) >= 0 && l.min >= P.start && l.min < P.end; }
-// "08:12 hôm nay" / "17:45 hôm qua" / "16:25 6/12"
 function fmtAt(t) {
   if (!t) return '—';
   var l = localParts(t), n = localParts(S.data.generatedAt), hm = pad2(l.dt.getUTCHours()) + ':' + pad2(l.dt.getUTCMinutes());
@@ -302,15 +299,12 @@ function fmtBytes(b) {
   return gb >= 100 ? Math.round(gb) + ' GB' : (gb >= 10 ? gb.toFixed(0) : gb.toFixed(1)) + ' GB';
 }
 function meter(pct, level) { return h('span', { class: 'mt' + (level ? ' ' + level : ''), 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, pct)) + '%' })); }
-// Mã máy chỉ gồm A-Z a-z 0-9 @ $. MeshCentral đọc tham số URL mà không giải mã và bỏ qua mọi giá trị có ký tự %,
-// nên KHÔNG được mã hóa mã máy (mã hóa thành %24, %40 sẽ làm mất gotonode và trang thiết bị hiện trống).
 function link(d) { return /^[A-Za-z0-9@$]+$/.test(d.id) ? './?viewmode=10&gotonode=' + d.id : './'; }
 
 var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent', abn: 'Offline bất thường' };
 var RANK = { abn: -1, offlong: 0, off: 1, none: 2, on: 3 };
 var SEV_TEXT = { 3: 'Nghiêm trọng', 2: 'Cần xử lý', 1: 'Lưu ý' };
 
-// ---------- chuẩn bị dữ liệu ----------
 function prep() {
   var d = S.data, now = d.generatedAt, limit = d.offlineDays * 86400000, P = d.policy;
   S.devs = d.devices.map(function (x) {
@@ -324,8 +318,6 @@ function prep() {
         if (x.sec[k[0]] === 'bad') bad.push(k[1]); else if (x.sec[k[0]] === 'unknown') unk.push(k[1]);
       });
     }
-    // An toàn = đã kiểm tra và đạt; Cảnh báo = có vấn đề; Chưa kiểm tra = chưa thu thập được dữ liệu;
-    // na = không áp dụng (Linux/macOS, thiết bị không có agent)
     var ss;
     if (x.kind !== 'agent' || x.fam !== 'windows') ss = 'na';
     else if (!x.sec) { ss = 'unknown'; unk = ['Antivirus', 'Tường lửa', 'Cập nhật']; }
@@ -333,9 +325,6 @@ function prep() {
     else if (unk.length) ss = 'unknown';
     else ss = 'ok';
     x.cls = cls; x.offAt = offAt; x.offFor = offFor; x.bad = bad; x.unk = unk; x.secState = ss;
-    // Máy gắn thẻ always-on / luon-bat / 24x7: offline quá alwaysMin phút là báo ngay.
-    // Máy văn phòng: chỉ bất thường khi rớt kết nối TRONG giờ làm việc (tắt máy cuối ngày, ngoài giờ, cuối tuần là bình thường).
-    // Chỉ tin thời điểm offline do plugin tự ghi nhận (since); "kết nối cuối" chỉ là mốc ước lượng nên không dùng để kết luận bất thường.
     x.preciseOff = x.since > 0;
     x.alwaysOn = (x.tags || []).some(function (t) { return P.alwaysTags.indexOf(normTag(t)) >= 0; });
     x.abn = null; x.abnWhy = '';
@@ -350,10 +339,10 @@ function prep() {
     x.group = d.groups[x.g] ? d.groups[x.g].name : '';
     return x;
   });
-  // Tài nguyên (CPU/RAM/ổ đĩa/uptime) do agent gửi về. Số liệu quá hạn thì không dùng để cảnh báo.
   var staleMs = Math.max(3 * (d.metricsMinutes || 10), 30) * 60000;
   S.devs.forEach(function (x) {
     var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = []; x.resCrit = false;
+    x.gpus = (m && Array.isArray(m.g)) ? m.g : [];
     if (!m) return;
     x.mxFresh = x.cls === 'on' && (d.generatedAt - m.t) < staleMs;
     if (m.mt > 0 && m.mf != null) x.ramPct = Math.round(100 * (m.mt - m.mf) / m.mt);
@@ -369,15 +358,12 @@ function prep() {
       var sx = m.s || {}, upDays = Math.floor((m.u + (d.generatedAt - m.t) / 1000) / 86400);
       if (sx.rb === true) x.resWarn.push('cần khởi động lại để hoàn tất cập nhật');
       if (m.u > 0 && upDays >= 30) x.resWarn.push('chạy liên tục ' + upDays + ' ngày chưa khởi động lại');
-      if (sx.dm === 'Normal') { // chỉ xét khi Defender là phần mềm diệt virus đang hoạt động chính
+      if (sx.dm === 'Normal') {
         if (sx.dr === false) x.resWarn.push('Defender tắt bảo vệ thời gian thực');
         if (sx.da != null && sx.da >= 7) x.resWarn.push('mẫu virus Defender cũ ' + sx.da + ' ngày');
       }
     }
   });
-  // phiên bản agent: cũ = thấp hơn bản cao nhất đang có; chưa rõ = chưa lấy được phiên bản thực tế
-  // Mã bản build khác nhau theo nền tảng (Windows/Linux), nên chỉ so sánh trong cùng loại agent.
-  // Phiên bản = ngày build đọc từ agent.core (nếu không có thì dùng số bản agent > 0).
   var maxBy = {}, gk = function (x) { return String(x.aid != null ? x.aid : x.fam); };
   var lab = function (v) { return v > 1e11 ? 'Build ' + new Date(v).toLocaleDateString('vi-VN', { timeZone: 'UTC' }) : 'Bản ' + v; };
   S.devs.forEach(function (x) {
@@ -392,7 +378,6 @@ function prep() {
     x.agLabel = x.agv != null ? lab(x.agv) : 'Chưa xác định';
     x.agMaxLabel = x.agMax ? lab(x.agMax) : '';
   });
-  // danh sách nhóm cho bộ lọc
   var sel = $('fGroup'), keep = S.group;
   clear(sel);
   sel.append(h('option', { value: 'all', text: 'Mọi nhóm' }));
@@ -423,7 +408,6 @@ function counts() {
   return c;
 }
 
-// ---------- hiển thị ----------
 function setFilters(f) {
   S.status = f.status || 'all'; S.sec = f.sec || 'all'; S.eol = !!f.eol; S.fam = f.fam || 'all'; S.ag = !!f.ag; S.res = !!f.res; S.bl = f.bl || 'all';
   if (f.group != null) S.group = f.group;
@@ -496,15 +480,12 @@ function renderTrend() {
   var x = function (t) { return pl + (t - t0) / span * (W - pl - pr); };
   var y = function (v) { return pt + (1 - v / maxY) * (H - pt - pb); };
   var svg = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Biểu đồ số máy online theo thời gian' });
-  // trục Y: chỉ số nguyên
   var step = Math.max(1, Math.ceil(maxY / 4));
   for (var v = 0; v <= maxY; v += step) {
     var yy = y(v);
     svg.append(sv('line', { x1: pl, x2: W - pr, y1: yy, y2: yy, stroke: 'var(--line)', 'stroke-width': 1 }));
     var tx = sv('text', { x: pl - 6, y: yy + 4, 'text-anchor': 'end' }); tx.textContent = String(v); svg.append(tx);
   }
-  // trục X: 5 mốc đều nhau trên cả cửa sổ
-  // Vùng ngoài giờ làm việc (xám nhạt): ban đêm, cuối tuần máy tắt là bình thường
   var stepT = S.range === '24h' ? 900000 : 3600000, segStart = null;
   for (var tq = t0; tq <= t1 + stepT; tq += stepT) {
     var nw = tq <= t1 && !isWorkTime(tq);
@@ -514,7 +495,6 @@ function renderTrend() {
       segStart = null;
     }
   }
-  // Mốc MeshCentral khởi động lại: gộp nhãn nếu các mốc nằm sát nhau để tránh đè chữ
   var grace = (d.policy.restartGraceMin || 0) * 60000, starts = d.starts || [], lastLabelX = -999;
   starts.forEach(function (st) {
     if (st < t0 || st > t1) return;
@@ -538,7 +518,6 @@ function renderTrend() {
     svg.append(sv('line', { x1: xx, x2: xx, y1: pt, y2: H - pb, stroke: 'var(--line)', 'stroke-width': 1, 'stroke-dasharray': '2 3' }));
     var lb = sv('text', { x: xx, y: H - 8, 'text-anchor': i === 0 ? 'start' : (i === 4 ? 'end' : 'middle') }); lb.textContent = fmtX(tt); svg.append(lb);
   }
-  // đường bậc thang: số máy online giữ nguyên cho tới lần ghi mẫu kế tiếp
   var line = '', last = pts[pts.length - 1];
   pts.forEach(function (p, k) {
     line += (k ? ' H' + x(p[0]).toFixed(1) + ' V' + y(p[1]).toFixed(1) : 'M' + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1));
@@ -546,7 +525,6 @@ function renderTrend() {
   line += ' H' + x(t1).toFixed(1);
   svg.append(sv('path', { d: line + ' V' + y(0) + ' H' + x(pts[0][0]).toFixed(1) + ' Z', fill: 'var(--on)', opacity: 0.14 }));
   svg.append(sv('path', { d: line, fill: 'none', stroke: 'var(--on)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-  // điểm mẫu kèm tooltip
   if (pts.length <= 300) pts.forEach(function (p) {
     var c = sv('circle', { cx: x(p[0]).toFixed(1), cy: y(p[1]).toFixed(1), r: 2.5, fill: 'var(--on)' });
     var tt2 = sv('title', {}); tt2.textContent = new Date(p[0]).toLocaleString('vi-VN') + ': ' + p[1] + '/' + p[2] + ' máy online'; c.append(tt2); svg.append(c);
@@ -563,7 +541,6 @@ function renderTrend() {
   box.append(h('p', { class: 'note', text: 'Vùng xám nhạt: ngoài giờ làm việc. Dải xám đậm: MeshCentral khởi động lại (các mẫu trong ' + P.restartGraceMin + ' phút đó không tính vào mục “thấp nhất”). Mốc khởi động chỉ được ghi từ phiên bản này trở đi.' }));
 }
 
-// Mọi vấn đề của một máy, xếp theo mức độ: 3 nghiêm trọng, 2 cần xử lý, 1 lưu ý
 function issuesOf(x) {
   var r = [];
   if (x.abn) r.push({ sev: 3, text: x.abnWhy + ' từ ' + fmtAt(x.offAt) + ' (' + fmtDur(x.offFor) + ')' });
@@ -605,7 +582,7 @@ function renderAttention() {
   var defs = [['all', 'Tất cả', c.issues, {}], ['abn', 'Mất kết nối', c.abn, { status: 'abn' }], ['long', 'Offline lâu', c.offlong, { status: 'offlong' }], ['sec', 'Cảnh báo BM', c.sec, { sec: 'warn' }],
               ['secunk', 'Chưa kiểm tra BM', c.secUnk, { sec: 'unknown' }], ['eol', 'OS hết hỗ trợ', c.eol, { eol: true }],
               ['res', 'Sức khỏe máy', c.resBad, { res: true }], ['ag', 'Agent', c.agBad, { ag: true }]];
-  if (!S.tabUser || !defs.some(function (t) { return t[0] === S.tab; })) S.tab = 'all'; // mặc định mở danh sách gộp theo mức độ
+  if (!S.tabUser || !defs.some(function (t) { return t[0] === S.tab; })) S.tab = 'all';
   clear(tabs);
   defs.forEach(function (t) {
     tabs.append(h('button', { type: 'button', role: 'tab', class: t[2] ? null : 'zero', 'aria-selected': String(S.tab === t[0]), text: t[1] + ' (' + t[2] + ')',
@@ -658,7 +635,6 @@ function tally(items, keyFn) {
 function renderDistributions() {
   var osMarks = {}; S.devs.forEach(function (x) { if (x.eol) osMarks[x.os] = { cls: 'eol', tag: 'hết hỗ trợ' }; });
   renderBars('osBars', tally(S.devs, function (x) { return x.os; }), osMarks);
-  // Agent: "Chưa xác định" (trung tính) khác với "bản cũ" (cảnh báo)
   var agDevs = S.devs.filter(function (x) { return x.kind === 'agent'; });
   var ents = tally(agDevs, function (x) { return x.agLabel; }).slice(0, 8);
   var marks = { 'Chưa xác định': { cls: 'unk', tag: 'chưa rõ' } };
@@ -668,7 +644,6 @@ function renderDistributions() {
   $('agNote').textContent = !agDevs.length ? '' : (S.maxAg === 0
     ? 'Chưa đọc được phiên bản agent từ MeshCentral nên chưa so sánh được agent cũ/mới.'
     : (unk ? unk + ' máy chưa xác định được phiên bản agent.' : 'Bản thấp hơn bản mới nhất cùng nền tảng được đánh dấu là cũ.'));
-  // Tỷ lệ Linux / Windows: một thanh duy nhất, chi tiết từng phiên bản đã có ở bảng bên dưới
   var c = counts(), tot = c.win + c.lin, m = $('migr'); clear(m);
   if (!tot) return;
   var pct = Math.round(c.lin * 100 / tot), other = agDevs.length - tot, sub = c.win + ' Windows · ' + c.lin + ' Linux';
@@ -680,7 +655,7 @@ function renderDistributions() {
     h('div', { class: 'sub', text: sub }));
 }
 
-var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['ip', 'IP'],  ['time', 'Thời gian'], ['cpu', 'CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['agent', 'Agent'], ['sec', 'Bảo mật']];
+var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['gpu', 'Card màn hình'], ['ip', 'IP'], ['time', 'Thời gian'], ['cpu', 'CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['agent', 'Agent'], ['sec', 'Bảo mật']];
 function renderHead() {
   var tr = $('thead'); clear(tr);
   COLS.forEach(function (c) {
@@ -696,6 +671,7 @@ function sortVal(x, k) {
     case 'name': return x.name.toLowerCase();
     case 'group': return x.group.toLowerCase();
     case 'os': return x.os.toLowerCase();
+    case 'gpu': return (x.gpus && x.gpus[0] ? x.gpus[0] : 'zzz').toLowerCase();
     case 'ip': return (x.lan && x.lan[0]) || x.ip;
     case 'time': return x.cls === 'on' ? 0 : -(x.offFor || 0);
     case 'cpu': return x.mx && x.mxFresh && x.mx.c != null ? x.mx.c : -1;
@@ -721,7 +697,7 @@ function renderTable() {
     if (S.bl === 'off' && x.bl !== 0) return false;
     if (S.bl === 'on' && x.bl !== 1) return false;
     if (S.q) {
-      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
+      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + (x.gpus || []).join(' ') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
       if (hay.indexOf(S.q) < 0) return false;
     }
     return true;
@@ -740,9 +716,14 @@ function renderTable() {
     else if (x.offAt) time = h('span', null, (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt),
       h('div', { class: 'muted', style: 'font-size:12px', text: fmtDur(x.offFor) }), x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null);
     else time = h('span', null, 'Chưa xác định lần kết nối cuối', x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null);
-    // Tài nguyên: CPU và uptime chỉ hiện khi số liệu còn mới; RAM và ổ đĩa giữ giá trị gần nhất (mờ) để biết máy offline còn bao nhiêu chỗ
     var m = x.mx, when = m ? 'Số liệu lúc ' + fmtTime(m.t) : 'Chưa nhận được số liệu từ agent',
         dim = m && !x.mxFresh ? 'muted' : '', none = function () { return h('td', { class: 'muted', title: when, text: '—' }); };
+    var tdGpu = (x.gpus && x.gpus.length)
+      ? h('td', { title: x.gpus.join('\n') + '\n' + when },
+          x.gpus.map(function (gName, idx) {
+            return h('div', { class: idx > 0 ? 'muted' : '', style: idx > 0 ? 'font-size:12px' : '', text: gName });
+          }))
+      : h('td', { class: 'muted', title: when, text: '—' });
     var tdCpu = (m && x.mxFresh && m.c != null) ? h('td', { title: when }, m.c + '%', meter(m.c, m.c >= 95 ? 'crit' : (m.c >= 85 ? 'warn' : ''))) : none();
     var tdRam = (m && x.ramPct != null) ? h('td', { class: dim, title: when },
       x.ramPct + '%', meter(x.ramPct, x.ramPct >= 95 ? 'crit' : (x.ramPct >= 90 ? 'warn' : '')),
@@ -771,6 +752,7 @@ function renderTable() {
       h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.alwaysOn ? h('span', { class: 'chip', text: 'luôn bật' }) : null, x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
       h('td', { text: x.group }),
       h('td', { title: x.osdesc, text: x.os }),
+      tdGpu,
       h('td', { title: 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') },
         x.lan.length ? h('div', { text: x.lan[0] }) : null,
         h('div', { class: x.lan.length ? 'muted' : '', style: x.lan.length ? 'font-size:12px' : '', text: x.ip ? (x.lan.length ? 'public ' : '') + shortIp(x.ip) : (x.lan.length ? '' : '—') })),

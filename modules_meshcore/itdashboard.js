@@ -2,7 +2,7 @@
  * IT Dashboard - module chạy trên AGENT của MeshCentral (Windows và Linux).
  *
  * Server gửi lệnh {action:'plugin', plugin:'itdashboard', pluginaction:'collect'} theo chu kỳ.
- * Module đọc CPU, RAM, ổ đĩa, uptime rồi gửi kết quả về server bằng pluginaction 'metrics'.
+ * Module đọc CPU, RAM, ổ đĩa, uptime, GPU rồi gửi kết quả về server bằng pluginaction 'metrics'.
  *
  * Chỉ ĐỌC số liệu tổng quát: không đọc tiến trình, tệp hay dữ liệu người dùng.
  * Viết bằng ES5 vì agent chạy trình thông dịch JavaScript nhúng (Duktape).
@@ -35,6 +35,18 @@ function exec(file, args, lines, timeoutMs, cb) {
     } catch (e) { done(false); }
 }
 
+function cleanGpuList(arr) {
+    var out = [], seen = {}, i, name;
+    if (!Array.isArray(arr)) return out;
+    for (i = 0; i < arr.length && out.length < 4; i++) {
+        name = String(arr[i] == null ? '' : arr[i]).replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (!name || seen[name]) continue;
+        seen[name] = 1;
+        out.push(name);
+    }
+    return out;
+}
+
 // ---------- Linux ----------
 var LINUX_LINES = [
     'echo C1 $(head -n1 /proc/stat)',
@@ -43,7 +55,8 @@ var LINUX_LINES = [
     "echo M $(grep -E '^(MemTotal|MemAvailable):' /proc/meminfo | tr -s ' ' | tr '\\n' ' ')",
     "echo U $(cut -d' ' -f1 /proc/uptime)",
     'if [ -f /var/run/reboot-required ]; then echo R 1; else echo R 0; fi',
-    "df -P -B1 2>/dev/null | grep '^/dev/' | grep -v '^/dev/loop' | sed 's/^/D /'"
+    "df -P -B1 2>/dev/null | grep '^/dev/' | grep -v '^/dev/loop' | sed 's/^/D /'",
+    "if command -v lspci >/dev/null 2>&1; then lspci -mm 2>/dev/null | awk -F'\"' '/\"(VGA|3D|Display)[^\"]*\"/{print \"G \" $4 \" \" $6}'; else for u in /sys/class/drm/card[0-9]/device/uevent; do [ -r \"$u\" ] && grep -E '^(PCI_ID|DRIVER)=' \"$u\" | tr '\\n' ' ' | sed 's/^/G /;s/$/\\n/'; done; fi"
 ];
 
 function cpuTimes(line) {
@@ -54,7 +67,7 @@ function cpuTimes(line) {
 }
 
 function parseLinux(text) {
-    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [] }, c1 = null, c2 = null, seen = {};
+    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [] }, c1 = null, c2 = null, seen = {}, gpuRaw = [];
     var lines = String(text).split('\n'), i, l, m;
     for (i = 0; i < lines.length; i++) {
         l = lines[i].replace(/\r/g, '').trim();
@@ -74,11 +87,14 @@ function parseLinux(text) {
             if (/^\/(boot|snap|run|var\/snap|var\/lib\/docker)/.test(mount) || seen[f[1]]) continue;
             seen[f[1]] = 1;
             res.d.push({ n: mount, t: Number(f[2]) || 0, f: Number(f[4]) || 0 });
+        } else if (l.indexOf('G ') === 0) {
+            gpuRaw.push(l.substring(2).trim());
         }
     }
     if (c1 && c2 && c2.total > c1.total) res.c = Math.round(100 * (1 - (c2.idle - c1.idle) / (c2.total - c1.total)));
     res.d.sort(function (a, b) { return b.t - a.t; });
     res.d = res.d.slice(0, 6);
+    res.g = cleanGpuList(gpuRaw);
     return res;
 }
 
@@ -86,6 +102,7 @@ function parseLinux(text) {
 var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     "$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;" +
     "$d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
+    "$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n){$v=[int64]$_.AdapterRAM;if($v -gt 0){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
     // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
     "$s=@{};try{$m=Get-MpComputerStatus;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}catch{};" +
     // bl: BitLocker ổ C: (0 = chưa bảo vệ, 1 = đang bảo vệ, 2 = không rõ). Không có trên Windows Home
@@ -93,14 +110,15 @@ var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     // rb: đang chờ khởi động lại để hoàn tất cập nhật
     "$s.rb=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending')-or(Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'));" +
     "@{c=[int]$c;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;" +
-    "u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d;s=$s}|ConvertTo-Json -Compress -Depth 4";
+    "u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d;g=$g;s=$s}|ConvertTo-Json -Compress -Depth 4";
 
 function parseWindows(text) {
     var s = String(text), a = s.indexOf('{'), b = s.lastIndexOf('}');
     if (a < 0 || b <= a) return null;
     var j = JSON.parse(s.substring(a, b + 1));
     var d = j.d == null ? [] : (Array.isArray(j.d) ? j.d : [j.d]);
-    return { c: Number(j.c), mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), s: (j.s && typeof j.s === 'object') ? j.s : {} };
+    var g = j.g == null ? [] : (Array.isArray(j.g) ? j.g : [j.g]);
+    return { c: Number(j.c), mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), g: cleanGpuList(g), s: (j.s && typeof j.s === 'object') ? j.s : {} };
 }
 
 // ---------- Điều phối ----------
