@@ -514,16 +514,20 @@ function renderTrend() {
       segStart = null;
     }
   }
-  // Mốc MeshCentral khởi động lại: agent chưa kịp kết nối lại nên số máy online tụt giả
-  var grace = (d.policy.restartGraceMin || 0) * 60000, starts = d.starts || [];
+  // Mốc MeshCentral khởi động lại: gộp nhãn nếu các mốc nằm sát nhau để tránh đè chữ
+  var grace = (d.policy.restartGraceMin || 0) * 60000, starts = d.starts || [], lastLabelX = -999;
   starts.forEach(function (st) {
     if (st < t0 || st > t1) return;
     var xs = x(st), xe = x(Math.min(st + grace, t1)), right = xs > W - 150;
     svg.append(sv('rect', { x: xs.toFixed(1), y: pt, width: Math.max(2, xe - xs).toFixed(1), height: H - pt - pb, fill: 'var(--none)', opacity: 0.35 }));
     svg.append(sv('line', { x1: xs.toFixed(1), x2: xs.toFixed(1), y1: pt, y2: H - pb, stroke: 'var(--none)', 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
-    var rt = sv('text', { x: (right ? xs - 3 : xs + 3).toFixed(1), y: pt + 10, 'text-anchor': right ? 'end' : 'start' });
-    rt.textContent = 'MeshCentral khởi động lại';
-    var ttl = sv('title', {}); ttl.textContent = new Date(st).toLocaleString('vi-VN'); rt.append(ttl); svg.append(rt);
+    if (Math.abs(xs - lastLabelX) >= 65) {
+      lastLabelX = xs;
+      var rt = sv('text', { x: (right ? xs - 3 : xs + 3).toFixed(1), y: pt + 10, 'text-anchor': right ? 'end' : 'start', style: 'font-size:10px' });
+      rt.textContent = 'Khởi động lại';
+      var ttl = sv('title', {}); ttl.textContent = 'MeshCentral khởi động lại: ' + new Date(st).toLocaleString('vi-VN');
+      rt.append(ttl); svg.append(rt);
+    }
   });
   var fmtX = function (t) {
     var l = localParts(t);
@@ -812,6 +816,17 @@ $('range').addEventListener('click', function (ev) {
   S.range = b.getAttribute('data-r');
   Array.prototype.forEach.call($('range').children, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
   if (S.data) renderTrend();
+});
+function onReturn() {
+  if (document.hidden) return;
+  if (!S.data || (Date.now() - S.data.generatedAt) >= 30000) load();
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') onReturn();
+});
+window.addEventListener('focus', onReturn);
+window.addEventListener('pageshow', function (ev) {
+  if (ev.persisted) onReturn();
 });
 // Làm mới khi chuyển lại tab, focus cửa sổ hoặc bấm Back/Forward từ trang khác
 document.addEventListener('visibilitychange', function () {
