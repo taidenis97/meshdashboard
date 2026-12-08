@@ -53,6 +53,8 @@ button:hover{background:var(--soft)}
 .kpi.t-acc{--k:var(--acc)} .kpi.t-on{--k:var(--on)} .kpi.t-abn{--k:var(--long)} .kpi.t-off{--k:var(--off)}
 .kpi.t-lost{--k:var(--lost)} .kpi.t-zero{--k:var(--none)}
 .kpi.t-zero .n{color:var(--ink2)}
+.kpi.nofilter{cursor:default}
+.kpi.nofilter:hover{transform:none;box-shadow:none}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 .dot.on{background:var(--on)} .dot.off{background:var(--off)} .dot.offlong{background:var(--lost)} .dot.none{background:transparent;box-shadow:inset 0 0 0 2px var(--none)}
 
@@ -117,6 +119,14 @@ td.stt{text-align:center;color:var(--ink2);padding-left:2px;padding-right:2px}
 .cpun{font-weight:500}
 td.st .dot{vertical-align:baseline}
 td.st .dot{margin-right:6px}
+.exp{position:relative;margin-left:auto}
+.exp summary{list-style:none;cursor:pointer;border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;padding:5px 14px;font-weight:600;user-select:none}
+.exp summary::-webkit-details-marker{display:none}
+.exp[open] summary{filter:brightness(.92)}
+.exp .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:40;min-width:270px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.22);padding:4px;display:flex;flex-direction:column}
+.exp .menu button{all:unset;cursor:pointer;padding:8px 12px;border-radius:6px;white-space:nowrap}
+.exp .menu button:hover{background:var(--soft)}
+.printinfo{display:none}
 .note{margin-top:8px;color:var(--ink2);font-size:12px}
 .mt{display:block;width:100%;max-width:56px;height:6px;background:var(--soft);border:1px solid var(--line);border-radius:3px;margin:4px 0 0;overflow:hidden}
 .mt i{display:block;height:100%;background:var(--on)}
@@ -172,12 +182,29 @@ td.st .dot{margin-right:6px}
   thead{display:table-header-group}
   .scroll{overflow:visible}
   .panel.att{position:static;min-height:0;height:auto}
-  .attfill{position:static;display:block;padding:12px 14px}
-  .kpis{position:static;margin:0 0 10px;padding:0;box-shadow:none}
+  .attfill{position:static;display:block}
+  .kpis,.kpis.stuck{position:static;margin:0 0 10px;padding:0;box-shadow:none}
+  .kpis.stuck .kpi{flex-direction:column;align-items:stretch;gap:0;padding:12px 16px;border-top-width:4px}
+  .kpis.stuck .kpi .n{font-size:32px;min-height:36px}
+  .kpis.stuck .kpi .l{margin-top:4px;font-size:13px}
+  .kpis.stuck .kpi .s{display:block}
+  .two{break-inside:avoid;page-break-inside:avoid}
+  .two>.panel{break-inside:avoid;page-break-inside:avoid}
+  .tabs{gap:3px;margin-bottom:6px}
+  .tabs button{padding:2px 8px;font-size:11px}
+  .list li{padding:4px 0;break-inside:avoid}
+  .attfill{padding:10px 12px}
   #kpiSentinel{display:none}
   thead tr,th{break-inside:avoid;page-break-inside:avoid}
   .attbody{overflow:visible}
   .pager{display:none!important}
+  .exp{display:none!important}
+  #tablePanel{break-before:page}
+  body.print-table #tablePanel{break-before:auto}
+  #tablePanel h2{break-after:avoid}
+  body.print-table .wrap>*:not(#tablePanel){display:none!important}
+  body.print-table .printinfo{display:block;margin:0 0 8px;font-size:12px;color:var(--ink2)}
+  body.print-table .printinfo b{color:var(--ink)}
   table{min-width:0;font-size:11px}
   th,td{padding:4px 6px}
   .cell:hover{transform:none}
@@ -242,7 +269,7 @@ td.st .dot{margin-right:6px}
     <div class="filters">
       <input id="q" type="search" placeholder="Tìm theo tên, IP, CPU, GPU, nhóm, thẻ" aria-label="Tìm thiết bị">
       <select id="fStatus" aria-label="Lọc theo trạng thái">
-        <option value="all">Mọi trạng thái</option><option value="on">Online</option><option value="abn">Offline bất thường</option>
+        <option value="all">Mọi trạng thái</option><option value="on">Online</option>
         <option value="off">Offline dưới ngưỡng</option><option value="offlong">Offline lâu</option>
         <option value="none">Không có agent</option>
       </select>
@@ -262,7 +289,15 @@ td.st .dot{margin-right:6px}
       <label><input id="fAg" type="checkbox"> <span id="lAg">Agent cũ / chưa rõ</span></label>
       <label><input id="fEol" type="checkbox"> <span id="lEol">OS hết hỗ trợ</span></label>
       <span id="count" class="muted"></span>
+      <details id="exp" class="exp">
+        <summary>⬇ Export</summary>
+        <div class="menu">
+          <button type="button" id="expPdf">Xuất PDF (danh sách đang lọc)</button>
+          <button type="button" id="expCsv">Xuất Excel / CSV (danh sách đang lọc)</button>
+        </div>
+      </details>
     </div>
+    <div id="printInfo" class="printinfo"></div>
     <div class="scroll">
       <table>
         <colgroup id="colgroup"></colgroup>
@@ -473,7 +508,7 @@ function renderKpis() {
   var items = [
     { n: c.agent, tone: 'acc', l: 'Thiết bị có agent', s: c.none ? c.none + ' thiết bị không có agent' : d.groups.length + ' nhóm', f: {} },
     { n: c.on, tone: 'on', dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
-    { n: c.abn, tone: 'abn', dot: 'abn', l: 'Mất kết nối bất thường', s: c.abnAlways + ' máy luôn bật · ' + c.abnWork + ' máy văn phòng', f: { status: 'abn' } },
+    { n: c.abn, tone: 'abn', dot: 'abn', l: 'Mất kết nối bất thường', s: c.abnAlways + ' máy luôn bật · ' + c.abnWork + ' máy văn phòng', f: null },
     { n: c.off, tone: 'off', dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
     { n: c.offlong, tone: 'lost', dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
     { n: c.eol, tone: 'off', l: 'OS hết hỗ trợ', f: { eol: true } },
@@ -482,7 +517,7 @@ function renderKpis() {
   clear(box);
   items.forEach(function (it) {
     var tone = (it.n === 0 && it.tone !== 'acc' && it.tone !== 'on') ? 'zero' : it.tone;
-    box.append(h('button', { class: 'kpi t-' + tone, type: 'button', onclick: function () { setFilters(it.f); } },
+    box.append(h('button', { class: 'kpi t-' + tone + (it.f ? '' : ' nofilter'), type: 'button', onclick: function () { if (it.f) setFilters(it.f); } },
       h('div', { class: 'n' }, it.dot ? h('span', { class: 'dot ' + it.dot }) : null, String(it.n)),
       h('div', { class: 'l', text: it.l }),
       it.s ? h('div', { class: 's', text: it.s }) : null));
@@ -620,7 +655,7 @@ function attentionList(kind) {
 function noteBox(text) { return h('details', { class: 'note' }, h('summary', { text: 'Cách tính' }), h('p', { text: text })); }
 function renderAttention() {
   var c = counts(), tabs = $('tabs'), box = $('attention');
-  var defs = [['all', 'Tất cả', c.issues, {}], ['abn', 'Mất kết nối', c.abn, { status: 'abn' }], ['long', 'Offline lâu', c.offlong, { status: 'offlong' }], ['sec', 'Cảnh báo BM', c.sec, { sec: 'warn' }],
+  var defs = [['all', 'Tất cả', c.issues, {}], ['long', 'Offline lâu', c.offlong, { status: 'offlong' }], ['sec', 'Cảnh báo BM', c.sec, { sec: 'warn' }],
               ['secunk', 'Chưa kiểm tra BM', c.secUnk, { sec: 'unknown' }], ['eol', 'OS hết hỗ trợ', c.eol, { eol: true }],
               ['res', 'Sức khỏe máy', c.resBad, { res: true }], ['ag', 'Agent', c.agBad, { ag: true }]];
   if (!S.tabUser || !defs.some(function (t) { return t[0] === S.tab; })) S.tab = 'all';
@@ -747,6 +782,7 @@ function renderTable() {
     if (va < vb) return -dir; if (va > vb) return dir;
     return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
   });
+  S.rows = rows; // danh sách đã lọc và sắp xếp (dùng cho Export)
   // Phân trang: pageSize = 0 nghĩa là hiện tất cả (tối đa 1000 dòng); khi in PDF luôn in tất cả
   var size = S.printAll ? 0 : S.pageSize, pages = size ? Math.max(1, Math.ceil(rows.length / size)) : 1;
   if (S.page >= pages) S.page = pages - 1;
@@ -861,7 +897,62 @@ $('pgPrev').addEventListener('click', function () { S.page--; renderTable(); });
 $('pgNext').addEventListener('click', function () { S.page++; renderTable(); });
 // In / lưu PDF: tạm hiện tất cả dòng rồi trả lại như cũ
 window.addEventListener('beforeprint', function () { S.printAll = true; renderTable(); });
-window.addEventListener('afterprint', function () { S.printAll = false; renderTable(); });
+window.addEventListener('afterprint', function () { S.printAll = false; document.body.classList.remove('print-table'); renderTable(); });
+
+// ---------- Export ----------
+function stamp() { var d = new Date(); return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()); }
+function describeFilters() {
+  var out = [];
+  [['fStatus', 'Trạng thái'], ['fGroup', 'Nhóm'], ['fSec', 'Bảo mật'], ['fBl', 'BitLocker'], ['fFam', 'Hệ điều hành']].forEach(function (f) {
+    var el = $(f[0]); if (el && el.value !== 'all') out.push(f[1] + ': ' + el.options[el.selectedIndex].text);
+  });
+  [['fRes', 'Sức khỏe máy cần chú ý'], ['fAg', 'Agent cũ / chưa rõ'], ['fEol', 'OS hết hỗ trợ']].forEach(function (f) { if ($(f[0]).checked) out.push(f[1]); });
+  if (S.q) out.push('Tìm: “' + $('q').value.trim() + '”');
+  return out.length ? out.join(' · ') : 'Không lọc (tất cả thiết bị)';
+}
+function secText(x) {
+  return x.secState === 'warn' ? 'Cảnh báo: ' + x.bad.join(', ') : (x.secState === 'unknown' ? 'Chưa kiểm tra' : (x.secState === 'ok' ? 'Đạt kiểm tra cơ bản' : 'Không áp dụng'));
+}
+function exportPdf() {
+  $('exp').open = false;
+  if (!S.rows) return;
+  var info = $('printInfo'); clear(info);
+  info.append(h('div', null, h('b', { text: 'Xuất lúc ' }), '' + new Date().toLocaleString('vi-VN') + ' · ' + S.rows.length + ' thiết bị'),
+              h('div', { text: 'Bộ lọc: ' + describeFilters() }));
+  document.body.classList.add('print-table');
+  window.print(); // chọn "Lưu dạng PDF" ở hộp thoại in; afterprint sẽ trả giao diện về như cũ
+}
+function csvCell(v) { v = v == null ? '' : String(v); return /[",\n\r;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function exportCsv() {
+  $('exp').open = false;
+  if (!S.rows) return;
+  var admin = S.data.isAdmin, now = S.data.generatedAt;
+  var head = ['STT', 'Trạng thái', 'Tên máy', 'Ghi chú', 'Nhóm', 'Hệ điều hành', 'CPU', 'Số nhân', 'Số luồng', 'Card màn hình', 'IP nội bộ'];
+  if (admin) head.push('IP public');
+  head = head.concat(['Tải CPU (%)', 'RAM dùng (%)', 'RAM dùng', 'RAM tổng', 'Ổ hệ thống', 'Ổ trống', 'Ổ tổng', 'Ổ trống (%)', 'Uptime', 'Bảo mật', 'Defender', 'BitLocker C:']);
+  var lines = [head.map(csvCell).join(',')];
+  S.rows.forEach(function (x, i) {
+    var m = x.mx, sx = m && m.s, fresh = m && x.mxFresh;
+    var row = [i + 1, STATUS_TEXT[x.vc], x.name, x.desc, x.group, x.os, m && m.cn || '', m && m.cc || '', m && m.ct || '', (x.gpus || []).join(' | '), x.lan.join(' | ')];
+    if (admin) row.push(x.ip || '');
+    row = row.concat([
+      fresh && m.c != null ? m.c : '', x.ramPct != null ? x.ramPct : '', x.ramPct != null ? fmtBytes(m.mt - m.mf) : '', x.ramPct != null ? fmtBytes(m.mt) : '',
+      x.disk ? x.disk.n : '', x.disk ? fmtBytes(x.disk.f) : '', x.disk ? fmtBytes(x.disk.t) : '', x.diskFreePct != null ? x.diskFreePct : '',
+      fresh && m.u != null ? fmtDur(m.u * 1000 + (now - m.t)) : '', secText(x),
+      (sx && x.fam === 'windows' && sx.dm) ? 'Defender ' + (sx.dm === 'Normal' ? (sx.dr === false ? 'tắt' : 'bật') : '(' + sx.dm + ')') : '',
+      (sx && x.fam === 'windows' && sx.bl != null) ? (sx.bl === 1 ? 'bật' : (sx.bl === 0 ? 'tắt' : 'không rõ')) : ''
+    ]);
+    lines.push(row.map(csvCell).join(','));
+  });
+  var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'danh-sach-thiet-bi-' + stamp() + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+}
+$('expPdf').addEventListener('click', exportPdf);
+$('expCsv').addEventListener('click', exportCsv);
+document.addEventListener('click', function (e) { var d = $('exp'); if (d.open && !d.contains(e.target)) d.open = false; });
 $('range').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
   S.range = b.getAttribute('data-r');

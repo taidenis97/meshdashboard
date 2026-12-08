@@ -42,7 +42,7 @@ Module trên agent đọc tên card màn hình và VRAM: Windows lấy tên từ
 
 ## Bảng danh sách thiết bị
 Chọn số dòng mỗi trang (10, 20, 50, 100 hoặc Tất cả) ở dưới bảng; lựa chọn được nhớ theo trình duyệt. Khi in PDF luôn in tất cả các dòng đang lọc.
-Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ.
+Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ; hàng KPI luôn in ở dạng đầy đủ (không in dạng thu gọn) và bảng thiết bị bắt đầu ở trang mới.
 
 - **STT**: số thứ tự theo thứ tự đang hiển thị (tiếp nối giữa các trang), không sắp xếp theo cột này.
 - **CPU**: tên bộ vi xử lý kèm số nhân / số luồng (cột "Tải CPU" bên cạnh là % đang dùng). Tên CPU do module agent đọc (Windows: `Win32_Processor`; Linux: `/proc/cpuinfo` và `nproc`) nên máy nào chưa nạp module mới sẽ hiện "—" cho đến chu kỳ thu thập kế tiếp sau khi cập nhật plugin, restart MeshCentral và agent kết nối lại. Ô tìm kiếm cũng tìm theo tên CPU.
@@ -50,6 +50,11 @@ Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹ
 - Thứ tự cột: STT, Trạng thái, Tên máy, Nhóm, Hệ điều hành, CPU, Card màn hình, IP, Tải CPU, RAM, Ổ hệ thống, Uptime, Bảo mật. Hàng tiêu đề căn giữa, có nền màu; bấm vào tiêu đề để sắp xếp.
 - Hàng thống kê (KPI) ở đầu trang được ghim lại khi cuộn trang và tự thu gọn. Đã bỏ khung "Bản dựng agent" (bộ lọc "Agent cũ / chưa rõ" vẫn còn).
 - Hàng xen kẽ màu (có cả giao diện tối), cột Bảo mật rộng hơn và mỗi mục Defender / BitLocker không bị ngắt giữa chừng. Hàng thống kê ở đầu trang tô màu theo loại số liệu; ô cảnh báo bằng 0 chuyển xám để ô có vấn đề nổi bật.
+
+## Export danh sách thiết bị
+Nút **Export** ở đầu bảng "Danh sách thiết bị" xuất đúng danh sách đang lọc và sắp xếp (tất cả các dòng, không chỉ trang đang xem):
+- **Xuất PDF**: mở hộp thoại in của trình duyệt chỉ với bảng thiết bị, kèm giờ xuất, số thiết bị và bộ lọc đang dùng. Chọn "Lưu dạng PDF" làm máy in.
+- **Xuất Excel / CSV**: tải tệp `danh-sach-thiet-bi-<ngày-giờ>.csv` (UTF-8, mở được bằng Excel). Cột IP public chỉ có khi đăng nhập admin toàn quyền.
 
 ## Phân biệt tắt máy bình thường và mất kết nối bất thường
 - **Máy luôn bật** (server, NVR, camera...): gắn thẻ `always-on` (hoặc `luon-bat`, `24x7`; viết hoa, có dấu như "Luôn bật" cũng được) cho thiết bị trong MeshCentral. Máy này offline quá `alwaysOnMinutes` phút (mặc định 3) thì báo đỏ ngay, hiện nhãn "luôn bật" cạnh tên.
