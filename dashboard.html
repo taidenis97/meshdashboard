@@ -8,11 +8,13 @@
 :root{
   --ink:#1b2a33; --ink2:#52626d; --paper:#e9edf0; --card:#ffffff; --line:#d1d9df; --soft:#f3f5f7;
   --on:#2a8a68; --off:#d9902f; --long:#c4443a; --lost:#7a4fa3; --none:#8d9ba6; --acc:#1d5f8c;
+  --stripe:#f1f5f8; --hover:#e3edf5;
   --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme:dark){
   :root{ --ink:#e4eaee; --ink2:#a3b1bb; --paper:#11181d; --card:#1a232a; --line:#2c3943; --soft:#212c34;
-         --on:#3fb28a; --off:#e0a23c; --long:#e0665c; --lost:#a883cf; --none:#6d7c87; --acc:#6bb3e0; }
+         --on:#3fb28a; --off:#e0a23c; --long:#e0665c; --lost:#a883cf; --none:#6d7c87; --acc:#6bb3e0;
+         --stripe:#202b33; --hover:#2a3945; }
 }
 *{box-sizing:border-box}
 html{background:var(--paper)}
@@ -23,7 +25,7 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,.c
 h1{font-size:20px;margin:0;font-weight:650}
 h2{font-size:15px;margin:0 0 12px;font-weight:650}
 .muted{color:var(--ink2)}
-.wrap{max-width:1280px;margin:0 auto;padding:18px 20px 40px}
+.wrap{max-width:1600px;margin:0 auto;padding:18px 20px 40px}
 
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-bottom:16px}
 .top .meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;color:var(--ink2)}
@@ -33,13 +35,18 @@ button:hover{background:var(--soft)}
 .msg{border:1px solid var(--long);border-radius:6px;padding:10px 14px;margin-bottom:14px;background:var(--card)}
 .msg[hidden]{display:none}
 
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px}
-.kpi{all:unset;box-sizing:border-box;cursor:pointer;padding:14px 18px;background:var(--card);display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;box-shadow:1px 0 0 0 var(--line),0 1px 0 0 var(--line)}
-.kpi:hover{background:var(--soft)}
-.kpi:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
-.kpi .n{font-size:30px;font-weight:650;line-height:1.1;display:flex;align-items:center;gap:8px;min-height:33px}
-.kpi .l{font-size:13px;margin-top:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.kpi{all:unset;box-sizing:border-box;cursor:pointer;--k:var(--acc);padding:12px 16px 12px;border:1px solid var(--line);border-top:4px solid var(--k);border-radius:8px;
+  background:var(--card);background:color-mix(in srgb,var(--k) 11%,var(--card));
+  display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;transition:transform .12s,box-shadow .12s}
+.kpi:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.14);background:color-mix(in srgb,var(--k) 18%,var(--card))}
+.kpi:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.kpi .n{font-size:32px;font-weight:700;line-height:1.1;display:flex;align-items:center;gap:8px;min-height:36px;color:var(--k)}
+.kpi .l{font-size:13px;font-weight:600;margin-top:4px}
 .kpi .s{font-size:12px;color:var(--ink2)}
+.kpi.t-acc{--k:var(--acc)} .kpi.t-on{--k:var(--on)} .kpi.t-abn{--k:var(--long)} .kpi.t-off{--k:var(--off)}
+.kpi.t-lost{--k:var(--lost)} .kpi.t-zero{--k:var(--none)}
+.kpi.t-zero .n{color:var(--ink2)}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
 .dot.on{background:var(--on)} .dot.off{background:var(--off)} .dot.offlong{background:var(--lost)} .dot.none{background:transparent;box-shadow:inset 0 0 0 2px var(--none)}
 
@@ -89,11 +96,17 @@ svg.chart{width:100%;height:auto;display:block}
 .filters input[type=search]{min-width:220px}
 .filters label{display:inline-flex;align-items:center;gap:6px}
 .scroll{overflow-x:hidden}
-table{width:100%;border-collapse:collapse;table-layout:fixed}
-th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 th{font-weight:600;color:var(--ink2);border-top:0;border-bottom:1px solid var(--line)}
 th button{all:unset;cursor:pointer;font-weight:600}
 th button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+tbody tr:nth-child(even){background:var(--stripe)}
+tbody tr:hover{background:var(--hover)}
+td.stt,th.c-stt{text-align:center;color:var(--ink2);padding-left:2px;padding-right:2px}
+.sub{font-size:12px}
+.secx{display:flex;flex-wrap:wrap;gap:0 8px;font-size:12px;color:var(--ink2)} .secx span{white-space:nowrap}
+.cpun{font-weight:500}
 td.st .dot{vertical-align:baseline}
 td.st .dot{margin-right:6px}
 .note{margin-top:8px;color:var(--ink2);font-size:12px}
@@ -131,13 +144,14 @@ td.st .dot{margin-right:6px}
 
 /* Màn hình hẹp: ẩn bớt cột phụ để bảng luôn vừa chiều ngang, không có thanh cuộn ngang */
 @media screen and (max-width:1280px){ .c-uptime{display:none} }
-@media screen and (max-width:1060px){ .c-gpu,.c-os{display:none} }
+@media screen and (max-width:1160px){ .c-gpu{display:none} }
+@media screen and (max-width:1060px){ .c-os,.c-cpumodel{display:none} }
 @media screen and (max-width:820px){ .c-group,.c-ip,.c-disk{display:none} }
 
 /* In / lưu PDF làm báo cáo: giữ màu, ẩn điều khiển, bố cục ngang A4 */
 @page{size:A4 landscape;margin:10mm}
 @media print{
-  :root{--ink:#1b2a33;--ink2:#52626d;--paper:#fff;--card:#fff;--line:#c9d1d7;--soft:#f3f5f7;--on:#2a8a68;--off:#d9902f;--long:#c4443a;--lost:#7a4fa3;--none:#8d9ba6;--acc:#1d5f8c}
+  :root{--ink:#1b2a33;--ink2:#52626d;--paper:#fff;--card:#fff;--line:#c9d1d7;--soft:#f3f5f7;--on:#2a8a68;--off:#d9902f;--long:#c4443a;--lost:#7a4fa3;--none:#8d9ba6;--acc:#1d5f8c;--stripe:#f1f5f8;--hover:#f1f5f8}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   html,body{background:#fff}
   .wrap{max-width:none;padding:0}
@@ -221,7 +235,7 @@ td.st .dot{margin-right:6px}
   <section class="panel" id="tablePanel" aria-labelledby="tblTitle">
     <h2 id="tblTitle">Danh sách thiết bị</h2>
     <div class="filters">
-      <input id="q" type="search" placeholder="Tìm theo tên, IP, GPU, nhóm, thẻ" aria-label="Tìm thiết bị">
+      <input id="q" type="search" placeholder="Tìm theo tên, IP, CPU, GPU, nhóm, thẻ" aria-label="Tìm thiết bị">
       <select id="fStatus" aria-label="Lọc theo trạng thái">
         <option value="all">Mọi trạng thái</option><option value="on">Online</option><option value="abn">Offline bất thường</option>
         <option value="off">Offline dưới ngưỡng</option><option value="offlong">Offline lâu</option>
@@ -450,18 +464,20 @@ function setFilters(f) {
 
 function renderKpis() {
   var c = counts(), d = S.data, box = $('kpis'), pct = c.agent ? Math.round(c.on * 100 / c.agent) : 0;
+  // tone: màu chủ đạo của ô; ô cảnh báo có giá trị 0 chuyển sang xám để các ô có vấn đề nổi bật hơn
   var items = [
-    { n: c.agent, l: 'Thiết bị có agent', s: c.none ? c.none + ' thiết bị không có agent' : d.groups.length + ' nhóm', f: {} },
-    { n: c.on, dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
-    { n: c.abn, dot: 'abn', l: 'Mất kết nối bất thường', s: c.abnAlways + ' máy luôn bật · ' + c.abnWork + ' máy văn phòng', f: { status: 'abn' } },
-    { n: c.off, dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
-    { n: c.offlong, dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
-    { n: c.eol, l: 'OS hết hỗ trợ', f: { eol: true } },
-    { n: c.resBad, l: 'Sức khỏe máy cần chú ý', s: c.mxN + '/' + c.agent + ' máy đã có số liệu', f: { res: true } }
+    { n: c.agent, tone: 'acc', l: 'Thiết bị có agent', s: c.none ? c.none + ' thiết bị không có agent' : d.groups.length + ' nhóm', f: {} },
+    { n: c.on, tone: 'on', dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
+    { n: c.abn, tone: 'abn', dot: 'abn', l: 'Mất kết nối bất thường', s: c.abnAlways + ' máy luôn bật · ' + c.abnWork + ' máy văn phòng', f: { status: 'abn' } },
+    { n: c.off, tone: 'off', dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
+    { n: c.offlong, tone: 'lost', dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
+    { n: c.eol, tone: 'off', l: 'OS hết hỗ trợ', f: { eol: true } },
+    { n: c.resBad, tone: 'off', l: 'Sức khỏe máy cần chú ý', s: c.mxN + '/' + c.agent + ' máy đã có số liệu', f: { res: true } }
   ];
   clear(box);
   items.forEach(function (it) {
-    box.append(h('button', { class: 'kpi', type: 'button', onclick: function () { setFilters(it.f); } },
+    var tone = (it.n === 0 && it.tone !== 'acc' && it.tone !== 'on') ? 'zero' : it.tone;
+    box.append(h('button', { class: 'kpi t-' + tone, type: 'button', onclick: function () { setFilters(it.f); } },
       h('div', { class: 'n' }, it.dot ? h('span', { class: 'dot ' + it.dot }) : null, String(it.n)),
       h('div', { class: 'l', text: it.l }),
       it.s ? h('div', { class: 's', text: it.s }) : null));
@@ -674,15 +690,16 @@ function renderDistributions() {
     h('div', { class: 'sub', text: sub }));
 }
 
-var COLS = [['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['gpu', 'Card màn hình'], ['ip', 'IP'], ['time', 'Thời gian'], ['cpu', 'CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['sec', 'Bảo mật']];
+var COLS = [['stt', 'STT'], ['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['gpu', 'Card màn hình'], ['ip', 'IP'], ['cpumodel', 'CPU'], ['cpu', 'Tải CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['sec', 'Bảo mật']];
 // Độ rộng mỗi cột (% bảng); tổng = 100. Cột ẩn trên màn hình hẹp được chia lại tự động.
-var COLW = { status: 6.5, name: 13, group: 5, os: 7.5, gpu: 12.5, ip: 9, time: 9.5, cpu: 5, ram: 8.5, disk: 9.5, uptime: 5.5, sec: 8.5 };
+var COLW = { stt: 3, status: 7, name: 9.5, group: 5.5, os: 6, gpu: 9.5, ip: 9.5, cpumodel: 10.5, cpu: 5.5, ram: 6.5, disk: 8, uptime: 5.5, sec: 13.5 };
 function renderHead() {
   var cg = $('colgroup'); clear(cg);
   COLS.forEach(function (c) { cg.append(h('col', { class: 'c-' + c[0], style: 'width:' + (COLW[c[0]] || 8) + '%' })); });
   var tr = $('thead'); clear(tr);
   COLS.forEach(function (c) {
     var on = S.sortKey === c[0];
+    if (c[0] === 'stt') { tr.append(h('th', { class: 'c-stt', text: c[1] })); return; } // STT là số thứ tự, không sắp xếp
     tr.append(h('th', { class: 'c-' + c[0], 'aria-sort': on ? (S.sortDir > 0 ? 'ascending' : 'descending') : 'none' },
       h('button', { type: 'button', text: c[1] + (on ? (S.sortDir > 0 ? ' ▲' : ' ▼') : ''),
         onclick: function () { if (S.sortKey === c[0]) S.sortDir = -S.sortDir; else { S.sortKey = c[0]; S.sortDir = 1; } S.page = 0; renderHead(); renderTable(); } })));
@@ -696,7 +713,7 @@ function sortVal(x, k) {
     case 'os': return x.os.toLowerCase();
     case 'gpu': return (x.gpus && x.gpus[0] ? x.gpus[0] : 'zzz').toLowerCase();
     case 'ip': return (x.lan && x.lan[0]) || x.ip;
-    case 'time': return x.cls === 'on' ? 0 : -(x.offFor || 0);
+    case 'cpumodel': return (x.mx && x.mx.cn ? x.mx.cn : 'zzz').toLowerCase();
     case 'cpu': return x.mx && x.mxFresh && x.mx.c != null ? x.mx.c : -1;
     case 'ram': return x.ramPct == null ? -1 : x.ramPct;
     case 'disk': return x.diskFreePct == null ? 101 : x.diskFreePct;
@@ -719,7 +736,7 @@ function renderTable() {
     if (S.bl === 'off' && x.bl !== 0) return false;
     if (S.bl === 'on' && x.bl !== 1) return false;
     if (S.q) {
-      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + (x.gpus || []).join(' ') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
+      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + (x.gpus || []).join(' ') + ' ' + (x.mx && x.mx.cn ? x.mx.cn : '') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
       if (hay.indexOf(S.q) < 0) return false;
     }
     return true;
@@ -736,13 +753,7 @@ function renderTable() {
   if (S.page < 0) S.page = 0;
   var from = size ? S.page * size : 0, shown = rows.slice(from, from + (size || 1000));
   var body = $('tbody'); clear(body);
-  shown.forEach(function (x) {
-    var time;
-    if (x.cls === 'on') time = h('span', { class: 'muted', text: 'đang kết nối' });
-    else if (x.kind !== 'agent') time = h('span', { class: 'muted', text: '—' });
-    else if (x.offAt) time = h('span', null, (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt),
-      h('div', { class: 'muted', style: 'font-size:12px', text: fmtDur(x.offFor) }), x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null);
-    else time = h('span', null, 'Chưa xác định lần kết nối cuối', x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null);
+  shown.forEach(function (x, idx0) {
     var m = x.mx, when = m ? 'Số liệu lúc ' + fmtTime(m.t) : 'Chưa nhận được số liệu từ agent',
         dim = m && !x.mxFresh ? 'muted' : '', none = function () { return h('td', { class: 'muted', title: when, text: '—' }); };
     var tdGpu = (x.gpus && x.gpus.length)
@@ -751,6 +762,13 @@ function renderTable() {
             return h('div', { class: idx > 0 ? 'muted' : '', style: idx > 0 ? 'font-size:12px' : '', text: gName });
           }))
       : h('td', { class: 'muted', title: when, text: '—' });
+    // CPU (model): thông tin tĩnh nên vẫn hiện khi số liệu đã cũ. Rút gọn "Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz" -> "Intel Core i5-10400 @ 2.90GHz"
+    var cpuShort = function (n) { return n.replace(/\((R|TM|tm|r)\)/g, '').replace(/\s+(CPU|Processor)\b/gi, '').replace(/\s+/g, ' ').trim(); };
+    var tdCpuName = (m && m.cn)
+      ? h('td', { title: m.cn + (m.cc || m.ct ? '\n' + (m.cc ? m.cc + ' nhân' : '') + (m.cc && m.ct ? ' / ' : '') + (m.ct ? m.ct + ' luồng' : '') : '') },
+          h('div', { class: 'cpun', text: cpuShort(m.cn) }),
+          (m.cc || m.ct) ? h('div', { class: 'muted sub', text: (m.cc ? m.cc + ' nhân' : '') + (m.cc && m.ct ? ' / ' : '') + (m.ct ? m.ct + ' luồng' : '') }) : null)
+      : h('td', { class: 'muted', title: m ? 'Agent chưa gửi thông tin CPU (cần cập nhật module agent và đợi chu kỳ thu thập kế tiếp)' : when, text: '—' });
     var tdCpu = (m && x.mxFresh && m.c != null) ? h('td', { title: when }, m.c + '%', meter(m.c, m.c >= 95 ? 'crit' : (m.c >= 85 ? 'warn' : ''))) : none();
     var tdRam = (m && x.ramPct != null) ? h('td', { class: dim, title: when },
       x.ramPct + '%', meter(x.ramPct, x.ramPct >= 95 ? 'crit' : (x.ramPct >= 90 ? 'warn' : '')),
@@ -765,17 +783,20 @@ function renderTable() {
     else if (x.secState === 'unknown') sec = h('span', { class: 'sec-unk', text: 'Chưa kiểm tra' });
     else if (x.secState === 'ok') sec = h('span', null,
       h('span', { class: 'sec-ok', text: 'Đạt kiểm tra cơ bản' }), x.eol ? h('span', { class: 'sec-unk', text: ' · OS hết hỗ trợ' }) : null,
-      h('div', { class: 'muted', style: 'font-size:12px', text: 'AV · Tường lửa · Cập nhật' }));
+      h('div', { class: 'secx' }, ['AV ·', 'Tường lửa ·', 'Cập nhật'].map(function (t) { return h('span', { text: t }); })));
     else sec = h('span', { class: 'muted', text: 'Không áp dụng' });
     var sx2 = m && m.s;
     if (sx2 && x.fam === 'windows') {
       var parts = [];
       if (sx2.dm) parts.push('Defender ' + (sx2.dm === 'Normal' ? (sx2.dr === false ? 'tắt' : 'bật') : '(' + sx2.dm + ')'));
       if (sx2.bl != null) parts.push('BitLocker C: ' + (sx2.bl === 1 ? 'bật' : (sx2.bl === 0 ? 'tắt' : 'không rõ')));
-      if (parts.length) sec = h('div', null, sec, h('div', { class: 'muted', style: 'font-size:12px', text: parts.join(' · ') }));
+      if (parts.length) sec = h('div', null, sec, h('div', { class: 'secx' }, parts.map(function (t) { return h('span', { text: t }); })));
     }
     var rowEl = h('tr', null,
-      h('td', { class: 'st' }, h('span', { class: 'dot ' + x.vc }), STATUS_TEXT[x.vc]),
+      h('td', { class: 'stt', text: String(from + idx0 + 1) }),
+      h('td', { class: 'st' }, h('span', { class: 'dot ' + x.vc }), STATUS_TEXT[x.vc],
+        (x.kind === 'agent' && x.cls !== 'on' && x.offAt) ? h('div', { class: 'muted sub', title: (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt), text: fmtDur(x.offFor) }) : null,
+        x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null),
       h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.alwaysOn ? h('span', { class: 'chip', text: 'luôn bật' }) : null, x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
       h('td', { text: x.group }),
       h('td', { title: x.osdesc, text: x.os }),
@@ -783,8 +804,7 @@ function renderTable() {
       h('td', { title: 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') },
         x.lan.length ? h('div', { text: x.lan[0] }) : null,
         h('div', { class: x.lan.length ? 'muted' : '', style: x.lan.length ? 'font-size:12px' : '', text: x.ip ? (x.lan.length ? 'public ' : '') + shortIp(x.ip) : (x.lan.length ? '' : '—') })),
-      h('td', null, time),
-      tdCpu, tdRam, tdDisk, tdUp,
+      tdCpuName, tdCpu, tdRam, tdDisk, tdUp,
       h('td', null, sec));
     Array.prototype.forEach.call(rowEl.children, function (cell, i) { cell.classList.add('c-' + COLS[i][0]); });
     body.append(rowEl);

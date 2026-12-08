@@ -51,6 +51,8 @@ function cleanGpuList(arr) {
 
 // ---------- Linux ----------
 var LINUX_LINES = [
+    "echo K $(grep -m1 -E '^(model name|Hardware|Model)' /proc/cpuinfo | cut -d: -f2)",   // tên CPU
+    'echo T $(nproc 2>/dev/null)',                                                         // số luồng
     'echo C1 $(head -n1 /proc/stat)',
     'sleep 1',
     'echo C2 $(head -n1 /proc/stat)',
@@ -71,7 +73,7 @@ function cpuTimes(line) {
 }
 
 function parseLinux(text) {
-    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [] }, c1 = null, c2 = null, seen = {}, gpuRaw = [], nv = [], vr = [];
+    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [], cn: '', cc: 0, ct: 0 }, c1 = null, c2 = null, seen = {}, gpuRaw = [], nv = [], vr = [];
     var lines = String(text).split('\n'), i, l, m;
     for (i = 0; i < lines.length; i++) {
         l = lines[i].replace(/\r/g, '').trim();
@@ -80,6 +82,10 @@ function parseLinux(text) {
         else if (l.indexOf('M ') === 0) {
             m = /MemTotal:\s*(\d+)/.exec(l); if (m) res.mt = Number(m[1]) * 1024;
             m = /MemAvailable:\s*(\d+)/.exec(l); if (m) res.mf = Number(m[1]) * 1024;
+        } else if (l.indexOf('K ') === 0) {
+            res.cn = l.substring(2).replace(/\s+/g, ' ').trim().slice(0, 80);
+        } else if (l.indexOf('T ') === 0) {
+            res.ct = Number(l.substring(2)) || 0;
         } else if (l.indexOf('U ') === 0) {
             res.u = Math.floor(parseFloat(l.substring(2)) || 0);
         } else if (l.indexOf('R ') === 0) {
@@ -129,7 +135,9 @@ var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     "try{$v=Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='C:'\";if($v){$s.bl=[int]$v.ProtectionStatus}}catch{};" +
     // rb: đang chờ khởi động lại để hoàn tất cập nhật
     "$s.rb=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending')-or(Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'));" +
-    "@{c=[int]$c;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;" +
+    // cn: tên CPU, cc: số nhân vật lý, ct: số luồng (cộng dồn nếu máy có nhiều CPU)
+    "$p=@(Get-CimInstance Win32_Processor);$cn=[string]$p[0].Name;$cc=($p|Measure-Object NumberOfCores -Sum).Sum;$ct=($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;" +
+    "@{c=[int]$c;cn=$cn;cc=[int]$cc;ct=[int]$ct;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;" +
     "u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d;g=$g;s=$s}|ConvertTo-Json -Compress -Depth 4";
 
 function parseWindows(text) {
@@ -138,7 +146,7 @@ function parseWindows(text) {
     var j = JSON.parse(s.substring(a, b + 1));
     var d = j.d == null ? [] : (Array.isArray(j.d) ? j.d : [j.d]);
     var g = j.g == null ? [] : (Array.isArray(j.g) ? j.g : [j.g]);
-    return { c: Number(j.c), mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), g: cleanGpuList(g), s: (j.s && typeof j.s === 'object') ? j.s : {} };
+    return { c: Number(j.c), cn: String(j.cn == null ? '' : j.cn).replace(/\s+/g, ' ').trim().slice(0, 80), cc: Number(j.cc) || 0, ct: Number(j.ct) || 0, mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), g: cleanGpuList(g), s: (j.s && typeof j.s === 'object') ? j.s : {} };
 }
 
 // ---------- Điều phối ----------

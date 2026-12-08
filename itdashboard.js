@@ -195,7 +195,7 @@ module.exports.itdashboard = function (parent) {
     }
 
     // ---- Số liệu tài nguyên do agent gửi về: CPU, RAM, ổ đĩa, uptime ----
-    // mx[nodeid] = { t: thời điểm server nhận, c: CPU %, mt/mf: RAM tổng/trống (byte), u: uptime (giây), d: [{n, t, f}] }
+    // mx[nodeid] = { t: thời điểm server nhận, cn/cc/ct: tên CPU / số nhân / số luồng, c: CPU %, mt/mf: RAM tổng/trống (byte), u: uptime (giây), d: [{n, t, f}] }
     var mx = {};
     var mxPath = path.join(obj.meshServer.datapath || __dirname, 'itdashboard-metrics.json');
     try {
@@ -223,6 +223,9 @@ module.exports.itdashboard = function (parent) {
     function cleanMetrics(c) {
         var o = { t: Date.now(), c: numIn(c.c, 0, 100), mt: numIn(c.mt, 0, 1e15), mf: numIn(c.mf, 0, 1e15), u: numIn(c.u, 0, 3e8), d: [] };
         if (o.mt != null && o.mf != null && o.mf > o.mt) o.mf = o.mt;
+        // cn: tên CPU (tối đa 80 ký tự, bỏ ký tự điều khiển); cc: số nhân vật lý; ct: số luồng
+        o.cn = String(c.cn == null ? '' : c.cn).replace(/[^\x20-\x7E\u00A0-\uFFFF]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+        o.cc = numIn(c.cc, 0, 1024); o.ct = numIn(c.ct, 0, 4096);
         // g: tên card màn hình (tối đa 4, mỗi tên tối đa 80 ký tự, bỏ ký tự điều khiển và trùng lặp)
         o.g = [];
         (Array.isArray(c.g) ? c.g : []).forEach(function (n) {

@@ -42,7 +42,12 @@ Module trên agent đọc tên card màn hình và VRAM: Windows lấy tên từ
 
 ## Bảng danh sách thiết bị
 Chọn số dòng mỗi trang (10, 20, 50, 100 hoặc Tất cả) ở dưới bảng; lựa chọn được nhớ theo trình duyệt. Khi in PDF luôn in tất cả các dòng đang lọc.
-Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình và Hệ điều hành, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ.
+Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ.
+
+- **STT**: số thứ tự theo thứ tự đang hiển thị (tiếp nối giữa các trang), không sắp xếp theo cột này.
+- **CPU**: tên bộ vi xử lý kèm số nhân / số luồng (cột "Tải CPU" bên cạnh là % đang dùng). Tên CPU do module agent đọc (Windows: `Win32_Processor`; Linux: `/proc/cpuinfo` và `nproc`) nên máy nào chưa nạp module mới sẽ hiện "—" cho đến chu kỳ thu thập kế tiếp sau khi cập nhật plugin, restart MeshCentral và agent kết nối lại. Ô tìm kiếm cũng tìm theo tên CPU.
+- Cột **Thời gian** đã bỏ; thời lượng offline và lý do mất kết nối bất thường hiện ngay dưới trạng thái của máy.
+- Hàng xen kẽ màu (có cả giao diện tối), cột Bảo mật rộng hơn và mỗi mục Defender / BitLocker không bị ngắt giữa chừng. Hàng thống kê ở đầu trang tô màu theo loại số liệu; ô cảnh báo bằng 0 chuyển xám để ô có vấn đề nổi bật.
 
 ## Phân biệt tắt máy bình thường và mất kết nối bất thường
 - **Máy luôn bật** (server, NVR, camera...): gắn thẻ `always-on` (hoặc `luon-bat`, `24x7`; viết hoa, có dấu như "Luôn bật" cũng được) cho thiết bị trong MeshCentral. Máy này offline quá `alwaysOnMinutes` phút (mặc định 3) thì báo đỏ ngay, hiện nhãn "luôn bật" cạnh tên.
