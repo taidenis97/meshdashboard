@@ -38,14 +38,15 @@ module.exports.itdashboard = function (parent) {
     obj.exports = ['onWebUIStartupEnd'];
     obj.onWebUIStartupEnd = function () {
         try {
-            if (document.getElementById('itdashboardLink')) return;
+            if (document.getElementById('dashboardLink')) return;
             var KEY = 'itdashboardPos';
+            var DEF_X = 1325, DEF_Y = 107; // vị trí mặc định (px tính từ mép trái / mép trên); màn hình nhỏ hơn thì tự dịch vào trong khung nhìn
             var a = document.createElement('a');
-            a.id = 'itdashboardLink';
-            a.href = 'pluginadmin.ashx?pin=itdashboard&user=1';
+            a.id = 'dashboardLink';
+            a.href = 'pluginadmin.ashx?pin=dashboard&user=1';
             a.target = '_blank';
             a.rel = 'noopener';
-            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí. Bấm đúp để đưa về góc dưới bên phải.';
+            a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí.';
             a.textContent = 'DASHBOARD';
             a.draggable = false;
             a.style.cssText = 'position:fixed;z-index:1000;padding:8px 14px;border-radius:6px;background:#1d5f8c;color:#fff;' +
@@ -69,7 +70,8 @@ module.exports.itdashboard = function (parent) {
                 a.style.left = saved.x + 'px'; a.style.top = saved.y + 'px';
                 clamp();
             } else {
-                a.style.right = '16px'; a.style.bottom = '16px';
+                a.style.left = DEF_X + 'px'; a.style.top = DEF_Y + 'px';
+                clamp();
             }
 
             var drag = null, moved = false;
@@ -108,8 +110,8 @@ module.exports.itdashboard = function (parent) {
             // Bấm đúp: đưa nút về góc dưới bên phải và xóa vị trí đã lưu
             a.addEventListener('dblclick', function (e) {
                 e.preventDefault();
-                a.style.left = 'auto'; a.style.top = 'auto';
-                a.style.right = '16px'; a.style.bottom = '16px';
+                a.style.left = DEF_X + 'px'; a.style.top = DEF_Y + 'px';
+                clamp();
                 try { localStorage.removeItem(KEY); } catch (ignore) { }
             });
             // Bàn phím: Alt + phím mũi tên để dịch nút (Shift = bước lớn)

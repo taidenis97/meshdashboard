@@ -14,7 +14,7 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 3. Restart MeshCentral, đăng nhập admin toàn quyền, vào **My Server → Plugins → Download plugin**,
    dán URL: `https://raw.githubusercontent.com/<user>/MeshCentral-ITDashboard/main/config.json`
 4. Bật plugin, mở trang: `https://<tên-miền>/pluginadmin.ashx?pin=itdashboard&user=1`
-   (cũng có nút nổi "DASHBOARD" ở góc dưới bên phải giao diện MeshCentral).
+   (cũng có nút nổi "DASHBOARD" (vị trí mặc định chỉnh bằng `DEF_X`, `DEF_Y` trong `itdashboard.js`)).
    Nút này **kéo thả được đến vị trí tùy ý** (vị trí được nhớ theo trình duyệt); bấm đúp để đưa về góc phải dưới; Alt + phím mũi tên (giữ thêm Shift để dịch xa hơn) để di chuyển bằng bàn phím.
 
 ## Trạng thái hiển thị
