@@ -80,6 +80,9 @@ Dùng chức năng in của trình duyệt (Ctrl+P, chọn "Lưu dạng PDF"). T
 
 Lịch sử lưu ở `meshcentral-data/itdashboard-state.json`. Nhớ backup cùng `meshcentral-data`.
 
+## Biểu đồ số máy online
+Có 3 kiểu, đổi bằng nút cạnh nút 24 giờ / 7 ngày: **Cột** (mặc định, trung bình mỗi giờ với 24 giờ, mỗi 6 giờ với 7 ngày; rê chuột xem thấp nhất / cao nhất), **Đường %** (tỷ lệ máy online) và **Bậc thang** (kiểu cũ). Trong "Thống kê thiết bị", số liệu online/tổng hiện ngay sau tên nhóm.
+
 ## Phân quyền
 - Đăng nhập do MeshCentral xử lý, chưa đăng nhập thì không xem được.
 - Người dùng thường chỉ thấy thiết bị trong nhóm họ có quyền.
