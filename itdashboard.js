@@ -39,11 +39,11 @@ module.exports.itdashboard = function (parent) {
     obj.onWebUIStartupEnd = function () {
         try {
             if (document.getElementById('dashboardLink')) return;
-            var KEY = 'itdashboardPos';
+            var KEY = 'dashboardPos';
             var DEF_X = 1325, DEF_Y = 107; // vị trí mặc định (px tính từ mép trái / mép trên); màn hình nhỏ hơn thì tự dịch vào trong khung nhìn
             var a = document.createElement('a');
             a.id = 'dashboardLink';
-            a.href = 'pluginadmin.ashx?pin=dashboard&user=1';
+            a.href = 'pluginadmin.ashx?pin=itdashboard';
             a.target = '_blank';
             a.rel = 'noopener';
             a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí.';
