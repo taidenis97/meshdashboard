@@ -436,7 +436,7 @@ module.exports.itdashboard = function (parent) {
             m = d.match(/(\d+(?:\.\d+)?)/);
             return { name: 'Linux Mint' + (m ? ' ' + m[1] : ''), eol: false, fam: 'linux', mint: true };
         }
-        if (/linux|ubuntu|debian|centos|red hat|rhel|fedora|rocky|alma|suse/.test(d)) return { name: 'Linux', eol: false, fam: 'linux' };
+        if (/linux|ubuntu|debian|centos|red hat|rhel|fedora|rocky|alma|suse|caramos/.test(d)) return { name: 'Linux', eol: false, fam: 'linux' };
         return { name: 'Khác', eol: false, fam: 'other' };
     }
 
