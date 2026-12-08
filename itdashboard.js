@@ -505,7 +505,8 @@ module.exports.itdashboard = function (parent) {
                 kind: info.kind,
                 on: info.online,
                 os: os.name, osdesc: n.osdesc || '', eol: os.eol, fam: os.fam,
-                ip: n.ip || (n.lastaddr ? String(n.lastaddr).replace(/:\d+$/, '') : ''),
+                // IP public chỉ gửi cho admin toàn quyền; người dùng thường không nhận được dữ liệu này
+                ip: full ? (n.ip || (n.lastaddr ? String(n.lastaddr).replace(/:\d+$/, '') : '')) : '',
                 last: n.lastconnect || 0,
                 since: (st && st[0] === 0 && st[1] > 0) ? st[1] : 0,
                 ag: (isFinite(agv) && agv > 0) ? agv : null,

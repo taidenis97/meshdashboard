@@ -8,13 +8,13 @@
 :root{
   --ink:#1b2a33; --ink2:#52626d; --paper:#e9edf0; --card:#ffffff; --line:#d1d9df; --soft:#f3f5f7;
   --on:#2a8a68; --off:#d9902f; --long:#c4443a; --lost:#7a4fa3; --none:#8d9ba6; --acc:#1d5f8c;
-  --stripe:#f1f5f8; --hover:#e3edf5;
+  --stripe:#f1f5f8; --hover:#e3edf5; --head:#d9e5ee;
   --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme:dark){
   :root{ --ink:#e4eaee; --ink2:#a3b1bb; --paper:#11181d; --card:#1a232a; --line:#2c3943; --soft:#212c34;
          --on:#3fb28a; --off:#e0a23c; --long:#e0665c; --lost:#a883cf; --none:#6d7c87; --acc:#6bb3e0;
-         --stripe:#202b33; --hover:#2a3945; }
+         --stripe:#202b33; --hover:#2a3945; --head:#2b3d4a; }
 }
 *{box-sizing:border-box}
 html{background:var(--paper)}
@@ -35,7 +35,13 @@ button:hover{background:var(--soft)}
 .msg{border:1px solid var(--long);border-radius:6px;padding:10px 14px;margin-bottom:14px;background:var(--card)}
 .msg[hidden]{display:none}
 
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+#kpiSentinel{height:1px;margin-bottom:-1px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 -20px 14px;padding:8px 20px 10px;position:sticky;top:0;z-index:30;background:var(--paper)}
+.kpis.stuck{padding-top:6px;padding-bottom:8px;box-shadow:0 3px 8px rgba(0,0,0,.16)}
+.kpis.stuck .kpi{flex-direction:row;align-items:center;gap:10px;padding:5px 12px;border-top-width:3px}
+.kpis.stuck .kpi .n{font-size:22px;min-height:0}
+.kpis.stuck .kpi .l{margin-top:0;font-size:12px;line-height:1.2}
+.kpis.stuck .kpi .s{display:none}
 .kpi{all:unset;box-sizing:border-box;cursor:pointer;--k:var(--acc);padding:12px 16px 12px;border:1px solid var(--line);border-top:4px solid var(--k);border-radius:8px;
   background:var(--card);background:color-mix(in srgb,var(--k) 11%,var(--card));
   display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;transition:transform .12s,box-shadow .12s}
@@ -98,12 +104,14 @@ svg.chart{width:100%;height:auto;display:block}
 .scroll{overflow-x:hidden}
 table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
 th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-th{font-weight:600;color:var(--ink2);border-top:0;border-bottom:1px solid var(--line)}
-th button{all:unset;cursor:pointer;font-weight:600}
-th button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+th{font-weight:700;color:var(--ink);text-align:center;vertical-align:middle;background:var(--head);border-top:0;border-bottom:2px solid var(--acc);padding:9px 4px}
+th:first-child{border-top-left-radius:6px} th:last-child{border-top-right-radius:6px}
+th.sortable{cursor:pointer;user-select:none} th.sortable:hover{background:color-mix(in srgb,var(--acc) 16%,var(--head))}
+th.sortable:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+th.c-stt{white-space:nowrap;padding-left:0;padding-right:0}
 tbody tr:nth-child(even){background:var(--stripe)}
 tbody tr:hover{background:var(--hover)}
-td.stt,th.c-stt{text-align:center;color:var(--ink2);padding-left:2px;padding-right:2px}
+td.stt{text-align:center;color:var(--ink2);padding-left:2px;padding-right:2px}
 .sub{font-size:12px}
 .secx{display:flex;flex-wrap:wrap;gap:0 8px;font-size:12px;color:var(--ink2)} .secx span{white-space:nowrap}
 .cpun{font-weight:500}
@@ -151,7 +159,7 @@ td.st .dot{margin-right:6px}
 /* In / lưu PDF làm báo cáo: giữ màu, ẩn điều khiển, bố cục ngang A4 */
 @page{size:A4 landscape;margin:10mm}
 @media print{
-  :root{--ink:#1b2a33;--ink2:#52626d;--paper:#fff;--card:#fff;--line:#c9d1d7;--soft:#f3f5f7;--on:#2a8a68;--off:#d9902f;--long:#c4443a;--lost:#7a4fa3;--none:#8d9ba6;--acc:#1d5f8c;--stripe:#f1f5f8;--hover:#f1f5f8}
+  :root{--ink:#1b2a33;--ink2:#52626d;--paper:#fff;--card:#fff;--line:#c9d1d7;--soft:#f3f5f7;--on:#2a8a68;--off:#d9902f;--long:#c4443a;--lost:#7a4fa3;--none:#8d9ba6;--acc:#1d5f8c;--stripe:#f1f5f8;--hover:#f1f5f8;--head:#d9e5ee}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   html,body{background:#fff}
   .wrap{max-width:none;padding:0}
@@ -164,7 +172,10 @@ td.st .dot{margin-right:6px}
   thead{display:table-header-group}
   .scroll{overflow:visible}
   .panel.att{position:static;min-height:0;height:auto}
-  .attfill{position:static;display:block;padding:0}
+  .attfill{position:static;display:block;padding:12px 14px}
+  .kpis{position:static;margin:0 0 10px;padding:0;box-shadow:none}
+  #kpiSentinel{display:none}
+  thead tr,th{break-inside:avoid;page-break-inside:avoid}
   .attbody{overflow:visible}
   .pager{display:none!important}
   table{min-width:0;font-size:11px}
@@ -193,6 +204,7 @@ td.st .dot{margin-right:6px}
 
   <div id="error" class="msg" hidden></div>
 
+  <div id="kpiSentinel" aria-hidden="true"></div>
   <section id="kpis" class="kpis" aria-label="Tổng quan"></section>
 
   <section class="panel" aria-labelledby="fleetTitle">
@@ -219,18 +231,11 @@ td.st .dot{margin-right:6px}
     </section>
   </div>
 
-  <div class="two">
-    <section class="panel" aria-labelledby="osTitle">
-      <h2 id="osTitle">Hệ điều hành</h2>
-      <div class="mig" id="migr"></div>
-      <div class="bars" id="osBars"></div>
-    </section>
-    <section class="panel" aria-labelledby="agTitle">
-      <h2 id="agTitle">Bản dựng agent</h2>
-      <div class="bars" id="agBars"></div>
-      <p class="note" id="agNote"></p>
-    </section>
-  </div>
+  <section class="panel" aria-labelledby="osTitle">
+    <h2 id="osTitle">Hệ điều hành</h2>
+    <div class="mig" id="migr"></div>
+    <div class="bars" id="osBars"></div>
+  </section>
 
   <section class="panel" id="tablePanel" aria-labelledby="tblTitle">
     <h2 id="tblTitle">Danh sách thiết bị</h2>
@@ -671,14 +676,6 @@ function renderDistributions() {
   var osMarks = {}; S.devs.forEach(function (x) { if (x.eol) osMarks[x.os] = { cls: 'eol', tag: 'hết hỗ trợ' }; });
   renderBars('osBars', tally(S.devs, function (x) { return x.os; }), osMarks);
   var agDevs = S.devs.filter(function (x) { return x.kind === 'agent'; });
-  var ents = tally(agDevs, function (x) { return x.agLabel; }).slice(0, 8);
-  var marks = { 'Chưa xác định': { cls: 'unk', tag: 'chưa rõ' } };
-  agDevs.forEach(function (x) { if (x.agOld) marks[x.agLabel] = { cls: 'old', tag: 'cũ' }; });
-  renderBars('agBars', ents, marks);
-  var unk = agDevs.filter(function (x) { return x.agUnknown; }).length;
-  $('agNote').textContent = !agDevs.length ? '' : (S.maxAg === 0
-    ? 'Chưa đọc được phiên bản agent từ MeshCentral nên chưa so sánh được agent cũ/mới.'
-    : (unk ? unk + ' máy chưa xác định được phiên bản agent.' : 'Bản thấp hơn bản mới nhất cùng nền tảng được đánh dấu là cũ.'));
   var c = counts(), tot = c.win + c.lin, m = $('migr'); clear(m);
   if (!tot) return;
   var pct = Math.round(c.lin * 100 / tot), other = agDevs.length - tot, sub = c.win + ' Windows · ' + c.lin + ' Linux';
@@ -690,9 +687,9 @@ function renderDistributions() {
     h('div', { class: 'sub', text: sub }));
 }
 
-var COLS = [['stt', 'STT'], ['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['gpu', 'Card màn hình'], ['ip', 'IP'], ['cpumodel', 'CPU'], ['cpu', 'Tải CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['sec', 'Bảo mật']];
+var COLS = [['stt', 'STT'], ['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['cpumodel', 'CPU'], ['gpu', 'Card màn hình'], ['ip', 'IP'], ['cpu', 'Tải CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['sec', 'Bảo mật']];
 // Độ rộng mỗi cột (% bảng); tổng = 100. Cột ẩn trên màn hình hẹp được chia lại tự động.
-var COLW = { stt: 3, status: 7, name: 9.5, group: 5.5, os: 6, gpu: 9.5, ip: 9.5, cpumodel: 10.5, cpu: 5.5, ram: 6.5, disk: 8, uptime: 5.5, sec: 13.5 };
+var COLW = { stt: 3.5, status: 7, name: 8.5, group: 5.5, os: 6.5, cpumodel: 11, gpu: 11, ip: 7.5, cpu: 5.5, ram: 6.5, disk: 8, uptime: 5.5, sec: 13.5 };
 function renderHead() {
   var cg = $('colgroup'); clear(cg);
   COLS.forEach(function (c) { cg.append(h('col', { class: 'c-' + c[0], style: 'width:' + (COLW[c[0]] || 8) + '%' })); });
@@ -700,9 +697,12 @@ function renderHead() {
   COLS.forEach(function (c) {
     var on = S.sortKey === c[0];
     if (c[0] === 'stt') { tr.append(h('th', { class: 'c-stt', text: c[1] })); return; } // STT là số thứ tự, không sắp xếp
-    tr.append(h('th', { class: 'c-' + c[0], 'aria-sort': on ? (S.sortDir > 0 ? 'ascending' : 'descending') : 'none' },
-      h('button', { type: 'button', text: c[1] + (on ? (S.sortDir > 0 ? ' ▲' : ' ▼') : ''),
-        onclick: function () { if (S.sortKey === c[0]) S.sortDir = -S.sortDir; else { S.sortKey = c[0]; S.sortDir = 1; } S.page = 0; renderHead(); renderTable(); } })));
+    // Dùng chính ô th làm nút sắp xếp (không dùng <button>): Chrome làm mất nút trong hàng tiêu đề lặp lại ở các trang khi in PDF
+    var sortBy = function () { if (S.sortKey === c[0]) S.sortDir = -S.sortDir; else { S.sortKey = c[0]; S.sortDir = 1; } S.page = 0; renderHead(); renderTable(); };
+    tr.append(h('th', { class: 'c-' + c[0] + ' sortable', tabindex: '0', role: 'columnheader', title: 'Bấm để sắp xếp', 'aria-sort': on ? (S.sortDir > 0 ? 'ascending' : 'descending') : 'none',
+      text: c[1] + (on ? (S.sortDir > 0 ? '\u00a0▲' : '\u00a0▼') : ''),
+      onclick: sortBy,
+      onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(); } } }));
   });
 }
 function sortVal(x, k) {
@@ -759,7 +759,7 @@ function renderTable() {
     var tdGpu = (x.gpus && x.gpus.length)
       ? h('td', { title: x.gpus.join('\n') + '\n' + when },
           x.gpus.map(function (gName, idx) {
-            return h('div', { class: idx > 0 ? 'muted' : '', style: idx > 0 ? 'font-size:12px' : '', text: gName });
+            return h('div', { class: idx > 0 ? 'muted' : '', style: idx > 0 ? 'font-size:12px' : '', text: gName.replace(/\((R|TM)\)/g, '') });
           }))
       : h('td', { class: 'muted', title: when, text: '—' });
     // CPU (model): thông tin tĩnh nên vẫn hiện khi số liệu đã cũ. Rút gọn "Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz" -> "Intel Core i5-10400 @ 2.90GHz"
@@ -800,11 +800,12 @@ function renderTable() {
       h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.alwaysOn ? h('span', { class: 'chip', text: 'luôn bật' }) : null, x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
       h('td', { text: x.group }),
       h('td', { title: x.osdesc, text: x.os }),
+      tdCpuName,
       tdGpu,
-      h('td', { title: 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') },
-        x.lan.length ? h('div', { text: x.lan[0] }) : null,
-        h('div', { class: x.lan.length ? 'muted' : '', style: x.lan.length ? 'font-size:12px' : '', text: x.ip ? (x.lan.length ? 'public ' : '') + shortIp(x.ip) : (x.lan.length ? '' : '—') })),
-      tdCpuName, tdCpu, tdRam, tdDisk, tdUp,
+      h('td', { title: S.data.isAdmin ? 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') : (x.lan.length ? 'IP nội bộ: ' + x.lan.join(', ') : '') },
+        x.lan.length ? x.lan.slice(0, 2).map(function (ipv, i) { return h('div', { class: i ? 'muted sub' : '', text: ipv }); })
+                     : h('span', { class: 'muted', text: (S.data.isAdmin && x.ip) ? shortIp(x.ip) : '—' })),
+      tdCpu, tdRam, tdDisk, tdUp,
       h('td', null, sec));
     Array.prototype.forEach.call(rowEl.children, function (cell, i) { cell.classList.add('c-' + COLS[i][0]); });
     body.append(rowEl);
@@ -844,6 +845,9 @@ function schedule() {
   if (s > 0) S.timer = setInterval(function () { if (!document.hidden) load(); }, s * 1000);
 }
 
+try {
+  new IntersectionObserver(function (en) { $('kpis').classList.toggle('stuck', !en[0].isIntersecting && en[0].boundingClientRect.top < 0); }).observe($('kpiSentinel'));
+} catch (e) { }
 $('refresh').addEventListener('click', load);
 $('auto').addEventListener('change', schedule);
 ['q', 'fStatus', 'fGroup', 'fSec', 'fFam', 'fBl', 'fAg', 'fRes', 'fEol'].forEach(function (id) { $(id).addEventListener(id === 'q' ? 'input' : 'change', function () { S.page = 0; renderTable(); }); });

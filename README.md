@@ -23,7 +23,7 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 - **Offline**: hiển thị *Offline 15 phút / 3 giờ / 2 ngày* hoặc *Chưa xác định lần kết nối cuối*.
 - **Hệ điều hành**: một thanh tỷ lệ Linux / Windows (Windows / Linux / số máy Linux offline) và bảng số máy theo từng phiên bản hệ điều hành.
 
-- **IP:** cột IP hiện IP nội bộ (nếu MeshCentral có) kèm IP public rút gọn. Ghi chú (Description) của thiết bị hiện ngay dưới tên máy.
+- **IP:** cột IP chỉ hiện IP nội bộ. **IP public chỉ admin toàn quyền xem được** (rê chuột vào ô; máy không có IP nội bộ thì admin thấy IP public rút gọn màu nhạt). Với người dùng thường, server không gửi IP public về trình duyệt. Ghi chú (Description) của thiết bị hiện ngay dưới tên máy.
 
 ## CPU, RAM, ổ đĩa, uptime
 Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCentral tự nạp module này vào agent khi khởi động, nên **sau khi cập nhật plugin phải restart MeshCentral**; agent nhận module khi kết nối lại.
@@ -47,6 +47,8 @@ Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹ
 - **STT**: số thứ tự theo thứ tự đang hiển thị (tiếp nối giữa các trang), không sắp xếp theo cột này.
 - **CPU**: tên bộ vi xử lý kèm số nhân / số luồng (cột "Tải CPU" bên cạnh là % đang dùng). Tên CPU do module agent đọc (Windows: `Win32_Processor`; Linux: `/proc/cpuinfo` và `nproc`) nên máy nào chưa nạp module mới sẽ hiện "—" cho đến chu kỳ thu thập kế tiếp sau khi cập nhật plugin, restart MeshCentral và agent kết nối lại. Ô tìm kiếm cũng tìm theo tên CPU.
 - Cột **Thời gian** đã bỏ; thời lượng offline và lý do mất kết nối bất thường hiện ngay dưới trạng thái của máy.
+- Thứ tự cột: STT, Trạng thái, Tên máy, Nhóm, Hệ điều hành, CPU, Card màn hình, IP, Tải CPU, RAM, Ổ hệ thống, Uptime, Bảo mật. Hàng tiêu đề căn giữa, có nền màu; bấm vào tiêu đề để sắp xếp.
+- Hàng thống kê (KPI) ở đầu trang được ghim lại khi cuộn trang và tự thu gọn. Đã bỏ khung "Bản dựng agent" (bộ lọc "Agent cũ / chưa rõ" vẫn còn).
 - Hàng xen kẽ màu (có cả giao diện tối), cột Bảo mật rộng hơn và mỗi mục Defender / BitLocker không bị ngắt giữa chừng. Hàng thống kê ở đầu trang tô màu theo loại số liệu; ô cảnh báo bằng 0 chuyển xám để ô có vấn đề nổi bật.
 
 ## Phân biệt tắt máy bình thường và mất kết nối bất thường
