@@ -46,7 +46,7 @@ module.exports.itdashboard = function (parent) {
             a.target = '_blank';
             a.rel = 'noopener';
             a.title = 'Bấm để mở. Giữ chuột và kéo để đổi vị trí. Bấm đúp để đưa về góc dưới bên phải.';
-            a.textContent = 'Bảng điều khiển IT';
+            a.textContent = 'DASHBOARD';
             a.draggable = false;
             a.style.cssText = 'position:fixed;z-index:1000;padding:8px 14px;border-radius:6px;background:#1d5f8c;color:#fff;' +
                 'font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;text-decoration:none;white-space:nowrap;' +
@@ -176,15 +176,26 @@ module.exports.itdashboard = function (parent) {
     }
 
     // ---- Trạng thái lưu file: lịch sử số máy online + thời điểm đổi trạng thái ----
-    var state = { v: 1, hist: [], since: {}, starts: [] };
+    // hist: [thời điểm, số online, tổng, [chỉ số các máy offline]]; ids/first: bảng chỉ số máy và thời điểm thấy máy lần đầu
+    // (dùng để tính biểu đồ riêng cho từng người dùng theo các thiết bị họ được xem)
+    var state = { v: 2, hist: [], since: {}, starts: [], ids: [], first: [] };
+    var idIndex = {};
     var startedAt = Date.now(); // thời điểm plugin (cùng MeshCentral) khởi động
     var statePath = path.join(obj.meshServer.datapath || __dirname, 'itdashboard-state.json');
     try {
         var raw = JSON.parse(fs.readFileSync(statePath, 'utf8'));
         if (raw && Array.isArray(raw.hist)) state.hist = raw.hist;
         if (raw && raw.since && typeof raw.since === 'object') state.since = raw.since;
+        if (raw && Array.isArray(raw.ids) && Array.isArray(raw.first) && raw.ids.length === raw.first.length) { state.ids = raw.ids; state.first = raw.first; }
         if (raw && Array.isArray(raw.starts)) state.starts = raw.starts.filter(function (t) { return typeof t === 'number' && isFinite(t); });
     } catch (e) { /* lần chạy đầu chưa có file */ }
+
+    state.ids.forEach(function (id, i) { idIndex[id] = i; });
+    function nodeIdx(id, now) {
+        var i = idIndex[id];
+        if (i === undefined) { i = state.ids.length; state.ids.push(id); state.first.push(now); idIndex[id] = i; }
+        return i;
+    }
 
     function saveState() {
         try {
@@ -436,20 +447,21 @@ module.exports.itdashboard = function (parent) {
             loadNodes(true, function (err, nodes) {
                 if (err) return;
                 try { // lỗi trong callback bất đồng bộ không được làm sập MeshCentral
-                var now = Date.now(), on = 0, tot = 0, seen = {};
+                var now = Date.now(), on = 0, tot = 0, seen = {}, offIdx = [];
                 var inGrace = (now - startedAt) < getCfg().restartGraceMinutes * 60000; // agent chưa kịp kết nối lại sau khi server khởi động
                 nodes.forEach(function (n) {
                     if (!n || !n._id) return;
                     var info = nodeInfo(n, meshes);
                     if (info.kind !== 'agent') return;
-                    tot++; if (info.online) on++;
+                    tot++; if (info.online) on++; else offIdx.push(nodeIdx(n._id, now));
+                    nodeIdx(n._id, now);
                     seen[n._id] = 1;
                     var cur = info.online ? 1 : 0, p = state.since[n._id];
                     if (!p) state.since[n._id] = [cur, 0];            // lần đầu thấy: chưa biết thời điểm đổi trạng thái
                     else if (p[0] !== cur) { if (!(inGrace && cur === 0)) state.since[n._id] = [cur, now]; } // trong khoảng ân hạn không coi là máy vừa offline
                 });
                 Object.keys(state.since).forEach(function (id) { if (!seen[id]) delete state.since[id]; });
-                if (tot > 0) state.hist.push([now, on, tot]);
+                if (tot > 0) state.hist.push([now, on, tot, offIdx]);
                 var cutoff = now - getCfg().keepDays * 86400000;
                 while (state.hist.length && state.hist[0][0] < cutoff) state.hist.shift();
                 saveState();
@@ -480,14 +492,29 @@ module.exports.itdashboard = function (parent) {
     startSampler();
     startCollector();
 
+    // Biểu đồ cho người dùng thường: chỉ đếm các máy họ được xem. Mẫu cũ (chưa có danh sách máy offline) không dùng được nên bỏ qua.
+    function userHistory(vis) {
+        var vi = Object.keys(vis).map(Number), out = [];
+        if (!vi.length) return out;
+        state.hist.forEach(function (p) {
+            if (!Array.isArray(p[3])) return;
+            var off = {}, tot = 0, offN = 0;
+            p[3].forEach(function (i) { off[i] = 1; });
+            vi.forEach(function (i) { if (state.first[i] <= p[0]) { tot++; if (off[i]) offN++; } });
+            if (tot > 0) out.push([p[0], tot - offN, tot]);
+        });
+        return out;
+    }
+
     // ---- Dựng dữ liệu trả về cho từng người dùng ----
     function build(user, nodes) {
         var meshes = (obj.meshServer.webserver && obj.meshServer.webserver.meshes) || {};
         var cfg = getCfg(), now = Date.now(), full = isFullAdmin(user);
-        var groups = [], gIndex = {}, devices = [];
+        var groups = [], gIndex = {}, devices = [], visIdx = {}, visN = 0;
         nodes.forEach(function (n) {
             if (!n || !n._id || !canSee(user, n)) return;
             var info = nodeInfo(n, meshes);
+            if (info.kind === 'agent' && idIndex[n._id] !== undefined) { visIdx[idIndex[n._id]] = 1; visN++; }
             if (!(n.meshid in gIndex)) {
                 gIndex[n.meshid] = groups.length;
                 groups.push({ name: (meshes[n.meshid] && meshes[n.meshid].name) || '(không rõ nhóm)', kind: info.kind });
@@ -523,8 +550,8 @@ module.exports.itdashboard = function (parent) {
         return {
             generatedAt: now, offlineDays: cfg.offlineDays, sampleMinutes: cfg.sampleMinutes, metricsMinutes: cfg.metricsMinutes,
             isAdmin: full, groups: groups, devices: devices,
-            history: full ? state.hist : null,
-            starts: full ? state.starts : [],
+            history: full ? state.hist.map(function (p) { return [p[0], p[1], p[2]]; }) : userHistory(visIdx),
+            starts: state.starts,
             policy: {
                 utc: cfg.utcOffsetMinutes, start: cfg.work[0], end: cfg.work[1], days: cfg.workDays,
                 alwaysMin: cfg.alwaysOnMinutes, officeMin: cfg.officeOfflineMinutes, endGraceMin: cfg.endGraceMinutes,

@@ -529,7 +529,7 @@ function renderFleet() {
     var on = list.filter(function (x) { return x.cls === 'on'; }).length;
     var agentTotal = list.filter(function (x) { return x.kind === 'agent'; }).length;
     var cells = h('div', { class: 'cells' }, list.map(function (x) {
-      var tip = x.name + ' · ' + STATUS_TEXT[x.vc] + (x.cls === 'off' || x.cls === 'offlong' ? ' từ ' + (x.offAt ? fmtAt(x.offAt) : '?') + ' (' + fmtDur(x.offFor) + ')' : '');
+      var tip = x.name + ' · ' + STATUS_TEXT[x.vc] + (x.cls === 'off' || x.cls === 'offlong' ? ' từ ' + (x.offAt ? fmtAt(x.offAt) : '?') + ' (' + fmtDur(x.offFor) + ')' : '') + (x.desc ? '\n' + x.desc : '');
       return h('a', { class: 'cell ' + x.vc, href: link(x), target: '_blank', rel: 'noopener', title: tip, 'aria-label': tip });
     }));
     box.append(h('div', { class: 'grp' },
@@ -541,7 +541,7 @@ function renderFleet() {
 
 function renderTrend() {
   var d = S.data, box = $('trend'); clear(box);
-  if (!d.history) { box.append(h('p', { class: 'muted', text: 'Biểu đồ này chỉ hiển thị cho quản trị viên toàn quyền.' })); return; }
+  if (!d.history) d.history = [];
   var span = S.range === '24h' ? 86400000 : 604800000, t1 = d.generatedAt, t0 = t1 - span;
   var pts = d.history.filter(function (p) { return p[0] >= t0; });
   // Mẫu ngay sau khi MeshCentral khởi động lại: agent chưa kịp kết nối lại nên số máy online tụt giả, bỏ khỏi đường vẽ và khỏi mục "thấp nhất"
@@ -843,7 +843,7 @@ function load() {
   }).then(function (d) {
     if (d.error) throw new Error(d.error);
     S.data = d; $('error').hidden = true; prep(); renderAll();
-    $('updated').textContent = 'Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN');
+    var nw = new Date(); $('updated').textContent = 'Ngày ' + nw.getDate() + '/' + (nw.getMonth() + 1) + '/' + nw.getFullYear() + ' · Cập nhật lúc ' + nw.toLocaleTimeString('vi-VN');
   }).catch(function (e) {
     if (e.message === 'auth') showError('Phiên đăng nhập đã hết hạn. Mở MeshCentral, đăng nhập lại rồi bấm Làm mới.');
     else showError('Không tải được dữ liệu: ' + e.message + '. Kiểm tra nhật ký lỗi trong My Server.');

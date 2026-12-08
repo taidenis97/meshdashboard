@@ -14,7 +14,7 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 3. Restart MeshCentral, đăng nhập admin toàn quyền, vào **My Server → Plugins → Download plugin**,
    dán URL: `https://raw.githubusercontent.com/<user>/MeshCentral-ITDashboard/main/config.json`
 4. Bật plugin, mở trang: `https://<tên-miền>/pluginadmin.ashx?pin=itdashboard&user=1`
-   (cũng có nút nổi "Bảng điều khiển IT" ở góc dưới bên phải giao diện MeshCentral).
+   (cũng có nút nổi "DASHBOARD" ở góc dưới bên phải giao diện MeshCentral).
    Nút này **kéo thả được đến vị trí tùy ý** (vị trí được nhớ theo trình duyệt); bấm đúp để đưa về góc phải dưới; Alt + phím mũi tên (giữ thêm Shift để dịch xa hơn) để di chuyển bằng bàn phím.
 
 ## Trạng thái hiển thị
@@ -83,7 +83,7 @@ Lịch sử lưu ở `meshcentral-data/itdashboard-state.json`. Nhớ backup cù
 ## Phân quyền
 - Đăng nhập do MeshCentral xử lý, chưa đăng nhập thì không xem được.
 - Người dùng thường chỉ thấy thiết bị trong nhóm họ có quyền.
-- Biểu đồ lịch sử (toàn hệ thống) chỉ hiện cho admin toàn quyền.
+- Biểu đồ "Số máy online theo thời gian": admin toàn quyền thấy toàn hệ thống; người dùng thường thấy biểu đồ chỉ tính các thiết bị họ được xem. Từ 1.0.28 plugin mới ghi thêm danh sách máy offline ở mỗi mẫu, nên với người dùng thường biểu đồ đầy dần từ lúc cập nhật (các mẫu cũ không dùng được).
 
 ## Tắt nút nổi
 Trong `itdashboard.js` đổi `obj.exports = ['onWebUIStartupEnd'];` thành `obj.exports = [];`.
