@@ -700,7 +700,7 @@ function renderBars(boxId, entries, marks) {
   var max = Math.max.apply(null, entries.map(function (e) { return e[1]; }));
   entries.forEach(function (e) {
     var mk = marks[e[0]];
-    box.append(h('div', { class: 'bar' + (mk ? ' ' + mk.cls : '') },
+    box.append(h('div', { class: 'bar' + (mk && mk.cls ? ' ' + mk.cls : '') },
       h('div', null, e[0], mk ? h('span', { class: 'tag', text: mk.tag }) : null),
       h('div', { class: 't' }, h('i', { style: 'width:' + Math.max(3, Math.round(e[1] * 100 / max)) + '%' })),
       h('div', { class: 'v', text: String(e[1]) })));
@@ -711,13 +711,18 @@ function tally(items, keyFn) {
   return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
 }
 function renderDistributions() {
-  var osMarks = {}; S.devs.forEach(function (x) { if (x.eol) osMarks[x.os] = { cls: 'eol', tag: 'hết hỗ trợ' }; });
-  renderBars('osBars', tally(S.devs, function (x) { return x.os; }), osMarks);
+  // Chỉ phân biệt Windows / Linux / macOS (dòng nào không có máy thì không hiện); số máy hết hỗ trợ ghi chú ngay trên dòng tương ứng
+  var FAMS = [['windows', 'Windows'], ['linux', 'Linux'], ['mac', 'macOS']], osMarks = {}, entries = [];
+  FAMS.forEach(function (f) {
+    var list = S.devs.filter(function (x) { return x.fam === f[0]; });
+    if (!list.length) return;
+    entries.push([f[1], list.length]);
+  });
+  renderBars('osBars', entries, osMarks);
   var agDevs = S.devs.filter(function (x) { return x.kind === 'agent'; });
   var c = counts(), tot = c.win + c.lin, m = $('migr'); clear(m);
   if (!tot) return;
-  var pct = Math.round(c.lin * 100 / tot), other = agDevs.length - tot, sub = c.win + ' Windows · ' + c.lin + ' Linux';
-  if (other > 0) sub += ' · khác ' + other;
+  var pct = Math.round(c.lin * 100 / tot), sub = c.win + ' Windows · ' + c.lin + ' Linux';
   if (c.linOff > 0) sub += ' · ' + c.linOff + ' máy Linux đang offline';
   m.append(h('div', { class: 'h' }, h('b', { text: 'Tỷ lệ Linux / Windows' }), h('b', { text: 'Linux ' + pct + '%' })),
     h('div', { class: 'bar2', role: 'img', 'aria-label': 'Linux ' + pct + '% trên tổng Windows và Linux' },
