@@ -65,16 +65,16 @@ button:hover{background:var(--soft)}
 
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:-4px 0 6px;color:var(--ink2);font-size:13px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
-.grp{display:grid;grid-template-columns:190px 1fr 70px;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.grp{display:grid;grid-template-columns:190px 1fr;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
 .grp .gn{font-weight:600;overflow-wrap:anywhere}
-.grp .gc{text-align:right;color:var(--ink2)}
+.grp .gc{margin-left:8px;font-weight:400;color:var(--ink2);white-space:nowrap}
 .cells{display:flex;flex-wrap:wrap;gap:4px}
 .cell{display:block;width:15px;height:15px;border-radius:3px;background:var(--c)}
 .cell.on{--c:var(--on)} .cell.off{--c:var(--off)}
 .cell.offlong{--c:var(--lost);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.6) 0 2px,transparent 2px 5px)}
 .cell.none{background:transparent;box-shadow:inset 0 0 0 2px var(--none)}
 .cell:hover{transform:scale(1.35)}
-@media (max-width:640px){.grp{grid-template-columns:1fr 60px}.grp .cells{grid-column:1/-1;order:3}}
+@media (max-width:640px){.grp{grid-template-columns:1fr}}
 
 .tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
 .tabs button{border-radius:6px}
@@ -95,7 +95,8 @@ button:hover{background:var(--soft)}
 .tag{font-size:12px;color:var(--off);margin-left:6px;white-space:nowrap}
 .bar.unk .tag{color:var(--ink2)}
 
-.range{display:flex;gap:4px;margin-bottom:8px}
+.range{display:flex;gap:4px}
+.rangebar{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:8px}
 .range button[aria-pressed="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
 svg.chart{width:100%;height:auto;display:block}
 .chart text{fill:var(--ink2);font:11px var(--font)}
@@ -169,7 +170,7 @@ td.st .dot{margin-right:6px}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   html,body{background:#fff}
   .wrap{max-width:none;padding:0}
-  .top .meta label,.top .meta button,.top .meta a,.filters,.range,.note button,#error{display:none!important}
+  .top .meta label,.top .meta button,.top .meta a,.filters,.rangebar,.note button,#error{display:none!important}
   .two{grid-template-columns:1fr 1fr!important;gap:10px}
   .panel{padding:12px 14px;margin-bottom:10px}
   .panel,.kpis,.grp{break-inside:avoid}
@@ -240,9 +241,16 @@ td.st .dot{margin-right:6px}
   <div class="two">
     <section class="panel" aria-labelledby="trendTitle">
       <h2 id="trendTitle">Số máy online theo thời gian</h2>
-      <div class="range" id="range">
-        <button type="button" data-r="24h" aria-pressed="true">24 giờ</button>
-        <button type="button" data-r="7d" aria-pressed="false">7 ngày</button>
+      <div class="rangebar">
+        <div class="range" id="range">
+          <button type="button" data-r="24h" aria-pressed="true">24 giờ</button>
+          <button type="button" data-r="7d" aria-pressed="false">7 ngày</button>
+        </div>
+        <div class="range" id="ctype" aria-label="Kiểu biểu đồ">
+          <button type="button" data-c="bar" aria-pressed="true">Cột</button>
+          <button type="button" data-c="pct" aria-pressed="false">Đường %</button>
+          <button type="button" data-c="step" aria-pressed="false">Bậc thang</button>
+        </div>
       </div>
       <div id="trend"></div>
     </section>
@@ -319,7 +327,7 @@ td.st .dot{margin-right:6px}
 'use strict';
 var API = 'pluginadmin.ashx?pin=itdashboard&data=1';
 var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: 'all', fam: 'all', res: false, bl: 'all', ag: false,
-          sortKey: 'status', sortDir: 1, tab: 'all', tabUser: false, pageSize: 20, page: 0, printAll: false, range: '24h', timer: null };
+          sortKey: 'status', sortDir: 1, tab: 'all', tabUser: false, pageSize: 20, page: 0, printAll: false, range: '24h', chart: 'bar', timer: null };
 var $ = function (id) { return document.getElementById(id); };
 
 function h(tag, props) {
@@ -533,9 +541,8 @@ function renderFleet() {
       return h('a', { class: 'cell ' + x.vc, href: link(x), target: '_blank', rel: 'noopener', title: tip, 'aria-label': tip });
     }));
     box.append(h('div', { class: 'grp' },
-      h('div', { class: 'gn', text: d.groups[gi].name }),
-      cells,
-      h('div', { class: 'gc', text: agentTotal ? on + '/' + agentTotal : list.length + ' thiết bị' })));
+      h('div', { class: 'gn' }, d.groups[gi].name, h('span', { class: 'gc', text: agentTotal ? on + '/' + agentTotal : list.length + ' thiết bị' })),
+      cells));
   });
 }
 
@@ -552,7 +559,9 @@ function renderTrend() {
     return;
   }
   var W = 640, H = 190, pl = 30, pr = 10, pt = 10, pb = 26;
-  var maxY = Math.max(1, Math.max.apply(null, pts.map(function (p) { return p[2]; })));
+  var ct = S.chart || 'bar', pct = ct === 'pct';
+  var val = function (p) { return pct ? 100 * p[1] / p[2] : p[1]; };
+  var maxY = pct ? 100 : Math.max(1, Math.max.apply(null, pts.map(function (p) { return p[2]; })));
   var x = function (t) { return pl + (t - t0) / span * (W - pl - pr); };
   var y = function (v) { return pt + (1 - v / maxY) * (H - pt - pb); };
   var svg = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Biểu đồ số máy online theo thời gian' });
@@ -560,7 +569,7 @@ function renderTrend() {
   for (var v = 0; v <= maxY; v += step) {
     var yy = y(v);
     svg.append(sv('line', { x1: pl, x2: W - pr, y1: yy, y2: yy, stroke: 'var(--line)', 'stroke-width': 1 }));
-    var tx = sv('text', { x: pl - 6, y: yy + 4, 'text-anchor': 'end' }); tx.textContent = String(v); svg.append(tx);
+    var tx = sv('text', { x: pl - 6, y: yy + 4, 'text-anchor': 'end' }); tx.textContent = v + (pct ? '%' : ''); svg.append(tx);
   }
   var stepT = S.range === '24h' ? 900000 : 3600000, segStart = null;
   for (var tq = t0; tq <= t1 + stepT; tq += stepT) {
@@ -580,17 +589,35 @@ function renderTrend() {
     svg.append(sv('line', { x1: xx, x2: xx, y1: pt, y2: H - pb, stroke: 'var(--line)', 'stroke-width': 1, 'stroke-dasharray': '2 3' }));
     var lb = sv('text', { x: xx, y: H - 8, 'text-anchor': i === 0 ? 'start' : (i === 4 ? 'end' : 'middle') }); lb.textContent = fmtX(tt); svg.append(lb);
   }
-  var line = '', last = pts[pts.length - 1];
-  pts.forEach(function (p, k) {
-    line += (k ? ' H' + x(p[0]).toFixed(1) + ' V' + y(p[1]).toFixed(1) : 'M' + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1));
-  });
-  line += ' H' + x(t1).toFixed(1);
-  svg.append(sv('path', { d: line + ' V' + y(0) + ' H' + x(pts[0][0]).toFixed(1) + ' Z', fill: 'var(--on)', opacity: 0.14 }));
-  svg.append(sv('path', { d: line, fill: 'none', stroke: 'var(--on)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-  if (pts.length <= 300) pts.forEach(function (p) {
-    var c = sv('circle', { cx: x(p[0]).toFixed(1), cy: y(p[1]).toFixed(1), r: 2.5, fill: 'var(--on)' });
-    var tt2 = sv('title', {}); tt2.textContent = new Date(p[0]).toLocaleString('vi-VN') + ': ' + p[1] + '/' + p[2] + ' máy online'; c.append(tt2); svg.append(c);
-  });
+  var last = pts[pts.length - 1];
+  if (ct === 'bar') {
+    // Cột: trung bình số máy online trong từng khung giờ (24 giờ: mỗi giờ; 7 ngày: mỗi 6 giờ), rê chuột xem thấp nhất / cao nhất
+    var bs = S.range === '24h' ? 3600000 : 21600000, nb = Math.ceil(span / bs), bw = (W - pl - pr) / nb, bk = [];
+    pts.forEach(function (p) {
+      var k = Math.min(nb - 1, Math.floor((p[0] - t0) / bs)); if (k < 0) return;
+      var b = bk[k] || (bk[k] = { s: 0, n: 0, mn: 1e9, mx: 0, tot: 0 });
+      b.s += p[1]; b.n++; b.mn = Math.min(b.mn, p[1]); b.mx = Math.max(b.mx, p[1]); b.tot = p[2];
+    });
+    bk.forEach(function (b, k) {
+      var avg = b.s / b.n, bx = pl + k * bw + bw * 0.12, w = bw * 0.76, yy2 = y(avg);
+      var r = sv('rect', { x: bx.toFixed(1), y: yy2.toFixed(1), width: w.toFixed(1), height: Math.max(1, y(0) - yy2).toFixed(1), rx: 2, fill: 'var(--on)', opacity: 0.8 });
+      var tt3 = sv('title', {}); tt3.textContent = fmtAt(t0 + k * bs) + ' – ' + fmtAt(Math.min(t1, t0 + (k + 1) * bs)) + '\nTrung bình: ' + avg.toFixed(1) + '/' + b.tot + ' máy online\nThấp nhất: ' + b.mn + ' · Cao nhất: ' + b.mx;
+      r.append(tt3); svg.append(r);
+    });
+  } else {
+    var line = '';
+    pts.forEach(function (p, k) {
+      var px = x(p[0]).toFixed(1), py = y(val(p)).toFixed(1);
+      line += k ? (ct === 'pct' ? ' L' + px + ' ' + py : ' H' + px + ' V' + py) : 'M' + px + ' ' + py;
+    });
+    line += ct === 'pct' ? ' L' + x(t1).toFixed(1) + ' ' + y(val(last)).toFixed(1) : ' H' + x(t1).toFixed(1);
+    svg.append(sv('path', { d: line + ' V' + y(0) + ' H' + x(pts[0][0]).toFixed(1) + ' Z', fill: 'var(--on)', opacity: 0.14 }));
+    svg.append(sv('path', { d: line, fill: 'none', stroke: 'var(--on)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    if (pts.length <= 300) pts.forEach(function (p) {
+      var c = sv('circle', { cx: x(p[0]).toFixed(1), cy: y(val(p)).toFixed(1), r: 2.5, fill: 'var(--on)' });
+      var tt2 = sv('title', {}); tt2.textContent = new Date(p[0]).toLocaleString('vi-VN') + ': ' + p[1] + '/' + p[2] + ' máy online' + (pct ? ' (' + Math.round(val(p)) + '%)' : ''); c.append(tt2); svg.append(c);
+    });
+  }
   box.append(svg);
   var cand = pts.filter(function (p) { return isWorkTime(p[0]); });
   var P = d.policy, wh = pad2(Math.floor(P.start / 60)) + ':' + pad2(P.start % 60) + '–' + pad2(Math.floor(P.end / 60)) + ':' + pad2(P.end % 60), lowTxt;
@@ -928,6 +955,12 @@ function exportCsv() {
 $('expPdf').addEventListener('click', exportPdf);
 $('expCsv').addEventListener('click', exportCsv);
 document.addEventListener('click', function (e) { var d = $('exp'); if (d.open && !d.contains(e.target)) d.open = false; });
+$('ctype').addEventListener('click', function (ev) {
+  var b = ev.target.closest('button'); if (!b) return;
+  S.chart = b.getAttribute('data-c');
+  Array.prototype.forEach.call($('ctype').children, function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  if (S.data) renderTrend();
+});
 $('range').addEventListener('click', function (ev) {
   var b = ev.target.closest('button'); if (!b) return;
   S.range = b.getAttribute('data-r');
