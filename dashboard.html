@@ -50,7 +50,7 @@ button:hover{background:var(--soft)}
 .kpi .n{font-size:32px;font-weight:700;line-height:1.1;display:flex;align-items:center;gap:8px;min-height:36px;color:var(--k)}
 .kpi .l{font-size:13px;font-weight:600;margin-top:4px}
 .kpi .s{font-size:12px;color:var(--ink2)}
-.kpi.t-acc{--k:var(--acc)} .kpi.t-on{--k:var(--on)} .kpi.t-abn{--k:var(--long)} .kpi.t-off{--k:var(--off)}
+.kpi.t-acc{--k:var(--acc)} .kpi.t-on{--k:var(--on)} .kpi.t-off{--k:var(--off)}
 .kpi.t-lost{--k:var(--lost)} .kpi.t-zero{--k:var(--none)}
 .kpi.t-zero .n{color:var(--ink2)}
 .kpi.nofilter{cursor:default}
@@ -140,12 +140,8 @@ td.st .dot{margin-right:6px}
 .mig .bar2 .lin{background:var(--on)} .mig .bar2 .win{background:var(--none)}
 .mig .sub{margin-top:6px;font-size:12px;color:var(--ink2)}
 
-.dot.abn{background:var(--long);box-shadow:0 0 0 3px rgba(196,68,58,.28)}
 .dot.s3{background:var(--long)} .dot.s2{background:var(--off)} .dot.s1{background:var(--none)}
-.cell.abn{--c:var(--long);position:relative}
-.cell.abn::after{content:'!';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font:700 11px/1 sans-serif}
 .chip{display:inline-block;font-size:11px;line-height:1.4;border:1px solid var(--line);border-radius:9px;padding:0 7px;margin-left:6px;color:var(--ink2);vertical-align:middle}
-.abn-why{font-size:12px;color:var(--long);font-weight:600}
 .tabs button.zero{color:var(--ink2)}
 .list .why{font-size:12px;color:var(--ink2)}
 .sevd{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -199,8 +195,9 @@ td.st .dot{margin-right:6px}
   .attbody{overflow:visible}
   .pager{display:none!important}
   .exp{display:none!important}
-  #tablePanel{break-before:page}
-  body.print-table #tablePanel{break-before:auto}
+  /* Bảng thiết bị nối tiếp ngay sau khối trước, không ép sang trang mới (tránh trang trống lớn) */
+  #tablePanel{break-before:auto}
+  #tablePanel .scroll{break-before:avoid}
   #tablePanel h2{break-after:avoid}
   body.print-table .wrap>*:not(#tablePanel){display:none!important}
   body.print-table .printinfo{display:block;margin:0 0 8px;font-size:12px;color:var(--ink2)}
@@ -385,8 +382,8 @@ function fmtBytes(b) {
 function meter(pct, level) { return h('span', { class: 'mt' + (level ? ' ' + level : ''), 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, pct)) + '%' })); }
 function link(d) { return /^[A-Za-z0-9@$]+$/.test(d.id) ? './?viewmode=10&gotonode=' + d.id : './'; }
 
-var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent', abn: 'Offline bất thường' };
-var RANK = { abn: -1, offlong: 0, off: 1, none: 2, on: 3 };
+var STATUS_TEXT = { on: 'Online', off: 'Offline', offlong: 'Offline lâu', none: 'Không có agent' };
+var RANK = { offlong: 0, off: 1, none: 2, on: 3 };
 var SEV_TEXT = { 3: 'Nghiêm trọng', 2: 'Cần xử lý', 1: 'Lưu ý' };
 
 function prep() {
@@ -410,16 +407,7 @@ function prep() {
     else ss = 'ok';
     x.cls = cls; x.offAt = offAt; x.offFor = offFor; x.bad = bad; x.unk = unk; x.secState = ss;
     x.preciseOff = x.since > 0;
-    x.alwaysOn = (x.tags || []).some(function (t) { return P.alwaysTags.indexOf(normTag(t)) >= 0; });
-    x.abn = null; x.abnWhy = '';
-    if (x.kind === 'agent' && !x.on) {
-      if (x.alwaysOn) {
-        if (!offAt || offFor >= P.alwaysMin * 60000) { x.abn = 'always'; x.abnWhy = 'máy luôn bật bị mất kết nối'; }
-      } else if (cls === 'off' && x.preciseOff && offFor >= P.officeMin * 60000 && isWorkTime(offAt) && localParts(offAt).min < P.end - P.endGraceMin) {
-        x.abn = 'work'; x.abnWhy = 'rớt kết nối trong giờ làm việc';
-      }
-    }
-    x.vc = x.abn ? 'abn' : cls;
+    x.vc = cls;
     x.group = d.groups[x.g] ? d.groups[x.g].name : '';
     return x;
   });
@@ -471,10 +459,9 @@ function prep() {
 }
 
 function counts() {
-  var c = { abn: 0, abnAlways: 0, abnWork: 0, issues: 0, agent: 0, on: 0, off: 0, offlong: 0, none: 0, sec: 0, secUnk: 0, secOk: 0, eol: 0, agBad: 0, agOld: 0, agUnk: 0, resBad: 0, mxN: 0, win: 0, lin: 0, mint: 0, linOff: 0 };
+  var c = { issues: 0, agent: 0, on: 0, off: 0, offlong: 0, none: 0, sec: 0, secUnk: 0, secOk: 0, eol: 0, agBad: 0, agOld: 0, agUnk: 0, resBad: 0, mxN: 0, win: 0, lin: 0, mint: 0, linOff: 0 };
   S.devs.forEach(function (x) {
     c[x.cls]++;
-    if (x.abn) { c.abn++; if (x.abn === 'always') c.abnAlways++; else c.abnWork++; }
     if (issuesOf(x).length) c.issues++;
     if (x.kind === 'agent') c.agent++;
     if (x.secState === 'warn') c.sec++;
@@ -508,7 +495,6 @@ function renderKpis() {
   var items = [
     { n: c.agent, tone: 'acc', l: 'Thiết bị có agent', s: c.none ? c.none + ' thiết bị không có agent' : d.groups.length + ' nhóm', f: {} },
     { n: c.on, tone: 'on', dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
-    { n: c.abn, tone: 'abn', dot: 'abn', l: 'Mất kết nối bất thường', s: c.abnAlways + ' máy luôn bật · ' + c.abnWork + ' máy văn phòng', f: null },
     { n: c.off, tone: 'off', dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
     { n: c.offlong, tone: 'lost', dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
     { n: c.eol, tone: 'off', l: 'OS hết hỗ trợ', f: { eol: true } },
@@ -527,7 +513,7 @@ function renderKpis() {
 function renderFleet() {
   var d = S.data, box = $('fleet'), lg = $('legend');
   clear(lg);
-  [['on', 'Online'], ['abn', 'Mất kết nối bất thường'], ['off', 'Offline dưới ' + d.offlineDays + ' ngày'], ['offlong', 'Offline từ ' + d.offlineDays + ' ngày'], ['none', 'Không có agent']]
+  [['on', 'Online'], ['off', 'Offline dưới ' + d.offlineDays + ' ngày'], ['offlong', 'Offline từ ' + d.offlineDays + ' ngày'], ['none', 'Không có agent']]
     .forEach(function (x) { lg.append(h('span', null, h('span', { class: 'dot ' + x[0] }), x[1])); });
   clear(box);
   if (!d.groups.length) { box.append(h('div', { class: 'empty', text: 'Chưa có thiết bị nào mà bạn có quyền xem.' })); return; }
@@ -618,8 +604,7 @@ function renderTrend() {
 
 function issuesOf(x) {
   var r = [];
-  if (x.abn) r.push({ sev: 3, text: x.abnWhy + ' từ ' + fmtAt(x.offAt) + ' (' + fmtDur(x.offFor) + ')' });
-  else if (x.cls === 'offlong') r.push({ sev: 3, text: 'offline ' + fmtDur(x.offFor) });
+  if (x.cls === 'offlong') r.push({ sev: 3, text: 'offline ' + fmtDur(x.offFor) });
   if (x.secState === 'warn') r.push({ sev: 3, text: 'bảo mật: ' + x.bad.join(', ') });
   if (x.resWarn.length) r.push({ sev: x.resCrit ? 3 : 2, text: x.resWarn.join(', ') });
   if (x.eol) r.push({ sev: 1, text: x.os + ' hết hỗ trợ' });
@@ -631,10 +616,6 @@ function attentionList(kind) {
   if (kind === 'all') {
     list = S.devs.map(function (x) { var is = issuesOf(x); return is.length ? [x, is.map(function (i) { return i.text; }).join(' · '), is[0].sev] : null; })
       .filter(Boolean).sort(function (a, b) { return (b[2] - a[2]) || (a[0].name.toLowerCase() < b[0].name.toLowerCase() ? -1 : 1); });
-  } else if (kind === 'abn') {
-    list = S.devs.filter(function (x) { return x.abn; })
-      .sort(function (a, b) { return (a.abn === b.abn ? 0 : (a.abn === 'always' ? -1 : 1)) || (b.offFor - a.offFor); })
-      .map(function (x) { return [x, x.abnWhy + ' · từ ' + fmtAt(x.offAt) + ' (' + fmtDur(x.offFor) + ')']; });
   } else if (kind === 'long') {
     list = S.devs.filter(function (x) { return x.cls === 'offlong'; }).sort(function (a, b) { return b.offFor - a.offFor; })
       .map(function (x) { return [x, 'offline ' + fmtDur(x.offFor)]; });
@@ -674,17 +655,12 @@ function renderAttention() {
   box.append(h('ul', { class: 'list' }, list.slice(0, 100).map(function (p) {
     return h('li', null,
       h('span', null, h('a', { href: link(p[0]), target: '_blank', rel: 'noopener', text: p[0].name }), h('span', { class: 'muted', text: ' · ' + p[0].group }),
-        p[0].alwaysOn ? h('span', { class: 'chip', text: 'luôn bật' }) : null,
         p[0].desc ? h('div', { class: 'muted', style: 'font-size:12px', text: p[0].desc }) : null,
         isAll ? h('div', { class: 'why', text: p[1] }) : null),
       isAll ? h('span', { class: 'd sevd' }, h('span', { class: 'dot s' + p[2] }), SEV_TEXT[p[2]]) : h('span', { class: 'd', text: p[1] }));
   })));
   if (list.length > 100) box.append(h('p', { class: 'note', text: 'Còn ' + (list.length - 100) + ' thiết bị khác, xem trong bảng Danh sách thiết bị.' }));
   if (!isAll && cur) box.append(h('p', { class: 'note' }, h('button', { type: 'button', text: 'Lọc ' + list.length + ' thiết bị này trong bảng', onclick: function () { setFilters(cur[3]); } })));
-  if (S.tab === 'abn') {
-    var Pp = S.data.policy, hrs = pad2(Math.floor(Pp.start / 60)) + ':' + pad2(Pp.start % 60) + '–' + pad2(Math.floor(Pp.end / 60)) + ':' + pad2(Pp.end % 60);
-    box.append(noteBox('Máy gắn thẻ always-on (hoặc luon-bat, 24x7) offline quá ' + Pp.alwaysMin + ' phút là bất thường. Máy khác chỉ bị coi là bất thường khi rớt kết nối trong giờ làm việc (' + hrs + ') quá ' + Pp.officeMin + ' phút; tắt máy cuối ngày, ngoài giờ hoặc cuối tuần là bình thường. Chỉ xác định được khi plugin đã theo dõi lúc máy chuyển sang offline.' ));
-  }
   if (S.tab === 'eol') box.append(noteBox('Windows 10 bị tính là hết hỗ trợ từ 14/10/2025, trừ bản LTSC hoặc máy đã mua gia hạn bảo mật (ESU).' ));
   if (S.tab === 'sec' || S.tab === 'secunk') box.append(noteBox('Chỉ áp dụng cho máy Windows báo trạng thái Windows Security Center. “Đạt kiểm tra cơ bản” chỉ nghĩa là Antivirus, Tường lửa, Cập nhật đều OK; chưa gồm bản vá, EDR, BitLocker. Máy chưa có dữ liệu không được coi là an toàn.' ));
   if (S.tab === 'res') box.append(noteBox('Cảnh báo khi: ổ đĩa còn dưới 15% hoặc dưới 10 GB; RAM dùng từ 90%; máy chờ khởi động lại; chạy liên tục từ 30 ngày; Windows Defender (khi là phần mềm diệt virus chính) tắt bảo vệ thời gian thực hoặc mẫu virus cũ từ 7 ngày. Chỉ xét máy đang online có số liệu mới.' ));
@@ -761,7 +737,7 @@ function renderTable() {
   S.status = $('fStatus').value; S.group = $('fGroup').value; S.sec = $('fSec').value; S.eol = $('fEol').checked;
   S.fam = $('fFam').value; S.ag = $('fAg').checked; S.res = $('fRes').checked; S.bl = $('fBl').value;
   var rows = S.devs.filter(function (x) {
-    if (S.status === 'abn' ? !x.abn : (S.status !== 'all' && x.cls !== S.status)) return false;
+    if (S.status !== 'all' && x.cls !== S.status) return false;
     if (S.group !== 'all' && String(x.g) !== S.group) return false;
     if (S.sec !== 'all' && x.secState !== S.sec) return false;
     if (S.fam !== 'all' && x.fam !== S.fam) return false;
@@ -831,9 +807,8 @@ function renderTable() {
     var rowEl = h('tr', null,
       h('td', { class: 'stt', text: String(from + idx0 + 1) }),
       h('td', { class: 'st' }, h('span', { class: 'dot ' + x.vc }), STATUS_TEXT[x.vc],
-        (x.kind === 'agent' && x.cls !== 'on' && x.offAt) ? h('div', { class: 'muted sub', title: (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt), text: fmtDur(x.offFor) }) : null,
-        x.abn ? h('div', { class: 'abn-why', text: x.abnWhy }) : null),
-      h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.alwaysOn ? h('span', { class: 'chip', text: 'luôn bật' }) : null, x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
+        (x.kind === 'agent' && x.cls !== 'on' && x.offAt) ? h('div', { class: 'muted sub', title: (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt), text: fmtDur(x.offFor) }) : null),
+      h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
       h('td', { text: x.group }),
       h('td', { title: x.osdesc, text: x.os }),
       tdCpuName,
