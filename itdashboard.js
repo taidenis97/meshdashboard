@@ -19,7 +19,7 @@
  *   alwaysOnMinutes (mặc định 3): máy gắn thẻ always-on / luon-bat / 24x7 offline quá số phút này thì báo bất thường,
  *   officeOfflineMinutes (mặc định 5): máy văn phòng rớt mạng trong giờ làm việc quá số phút này thì báo bất thường,
  *   endGraceMinutes (mặc định 30): tắt máy trong khoảng này trước giờ tan làm vẫn coi là bình thường,
- *   restartGraceMinutes (mặc định 10): bỏ qua biến động ngay sau khi MeshCentral khởi động lại,
+ *   restartGraceMinutes (mặc định 15): bỏ qua biến động ngay sau khi MeshCentral khởi động lại,
  *   alwaysOnTags: danh sách thẻ bổ sung được coi là máy luôn bật.
  * Phần chạy trên agent nằm ở modules_meshcore/itdashboard.js (MeshCentral tự nạp vào agent khi khởi động).
  */
@@ -170,7 +170,7 @@ module.exports.itdashboard = function (parent) {
             alwaysOnMinutes: num(c.alwaysOnMinutes, 3, 1, 1440),
             officeOfflineMinutes: num(c.officeOfflineMinutes, 5, 1, 1440),
             endGraceMinutes: num(c.endGraceMinutes, 30, 0, 240),
-            restartGraceMinutes: num(c.restartGraceMinutes, 10, 0, 120),
+            restartGraceMinutes: num(c.restartGraceMinutes, 15, 0, 120),
             alwaysOnTags: parseTags(c.alwaysOnTags)
         };
     }

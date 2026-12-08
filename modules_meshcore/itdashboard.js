@@ -35,6 +35,8 @@ function exec(file, args, lines, timeoutMs, cb) {
     } catch (e) { done(false); }
 }
 
+function fmtGb(bytes) { return (Math.round(bytes / 1073741824 * 10) / 10) + ' GB'; }
+
 function cleanGpuList(arr) {
     var out = [], seen = {}, i, name;
     if (!Array.isArray(arr)) return out;
@@ -56,7 +58,9 @@ var LINUX_LINES = [
     "echo U $(cut -d' ' -f1 /proc/uptime)",
     'if [ -f /var/run/reboot-required ]; then echo R 1; else echo R 0; fi',
     "df -P -B1 2>/dev/null | grep '^/dev/' | grep -v '^/dev/loop' | sed 's/^/D /'",
-    "if command -v lspci >/dev/null 2>&1; then lspci -mm 2>/dev/null | awk -F'\"' '/\"(VGA|3D|Display)[^\"]*\"/{print \"G \" $4 \" \" $6}'; else for u in /sys/class/drm/card[0-9]/device/uevent; do [ -r \"$u\" ] && grep -E '^(PCI_ID|DRIVER)=' \"$u\" | tr '\\n' ' ' | sed 's/^/G /;s/$/\\n/'; done; fi"
+    "if command -v lspci >/dev/null 2>&1; then lspci -mm 2>/dev/null | awk -F'\"' '/\"(VGA|3D|Display)[^\"]*\"/{print \"G \" $4 \" \" $6}'; else for u in /sys/class/drm/card[0-9]/device/uevent; do [ -r \"$u\" ] && grep -E '^(PCI_ID|DRIVER)=' \"$u\" | tr '\\n' ' ' | sed 's/^/G /;s/$/\\n/'; done; fi",
+    "if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | sed 's/^/N /'; fi",
+    'for f in /sys/class/drm/card[0-9]/device/mem_info_vram_total; do [ -r "$f" ] && echo "V $(cat "$f")"; done; true'
 ];
 
 function cpuTimes(line) {
@@ -67,7 +71,7 @@ function cpuTimes(line) {
 }
 
 function parseLinux(text) {
-    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [] }, c1 = null, c2 = null, seen = {}, gpuRaw = [];
+    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [] }, c1 = null, c2 = null, seen = {}, gpuRaw = [], nv = [], vr = [];
     var lines = String(text).split('\n'), i, l, m;
     for (i = 0; i < lines.length; i++) {
         l = lines[i].replace(/\r/g, '').trim();
@@ -89,11 +93,24 @@ function parseLinux(text) {
             res.d.push({ n: mount, t: Number(f[2]) || 0, f: Number(f[4]) || 0 });
         } else if (l.indexOf('G ') === 0) {
             gpuRaw.push(l.substring(2).trim());
+        } else if (l.indexOf('N ') === 0) {            // nvidia-smi: "<tên>, <MiB>"
+            m = /^N\s+(.*),\s*(\d+)\s*$/.exec(l);
+            if (m) nv.push(m[1].trim() + ' (' + fmtGb(Number(m[2]) * 1048576) + ')');
+        } else if (l.indexOf('V ') === 0) {            // sysfs AMD: tổng VRAM (byte)
+            f = Number(l.substring(2));
+            if (f > 0) vr.push(f);
         }
     }
     if (c1 && c2 && c2.total > c1.total) res.c = Math.round(100 * (1 - (c2.idle - c1.idle) / (c2.total - c1.total)));
     res.d.sort(function (a, b) { return b.t - a.t; });
     res.d = res.d.slice(0, 6);
+    // NVIDIA: nvidia-smi cho tên và VRAM chính xác hơn lspci. AMD: ghép VRAM khi chỉ có một card AMD và một giá trị VRAM
+    if (nv.length) gpuRaw = gpuRaw.filter(function (n) { return !/nvidia/i.test(n); }).concat(nv);
+    if (vr.length === 1) {
+        var amd = [], k;
+        for (k = 0; k < gpuRaw.length; k++) if (/\bAMD\b|\bATI\b|Advanced Micro/.test(gpuRaw[k])) amd.push(k); // phân biệt hoa thường: "Corporation" chứa "ati"
+        if (amd.length === 1) gpuRaw[amd[0]] += ' (' + fmtGb(vr[0]) + ')';
+    }
     res.g = cleanGpuList(gpuRaw);
     return res;
 }
@@ -102,8 +119,10 @@ function parseLinux(text) {
 var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     "$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;" +
     "$d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
-    // g: tên card màn hình. AdapterRAM của WMI chỉ có 32 bit nên từ 4 GB trở lên không đáng tin, khi đó chỉ hiện tên
-    "$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n -and $n -notmatch 'Remote Display'){$v=[int64]$_.AdapterRAM;if($v -gt 0 -and $v -lt 4290000000){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
+    // g: tên card màn hình kèm VRAM. WMI AdapterRAM chỉ có 32 bit (tối đa 4 GB) nên ưu tiên giá trị 64 bit trong registry của driver
+    // (HardwareInformation.qwMemorySize), dùng AdapterRAM làm dự phòng khi nhỏ hơn 4 GB.
+    "$vr=@{};try{Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue|ForEach-Object{$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;$q=$p.'HardwareInformation.qwMemorySize';if($q -is [byte[]]){$q=[BitConverter]::ToInt64(([byte[]]($q+(,0*8)))[0..7],0)};if($p.DriverDesc -and $q){$vr[[string]$p.DriverDesc]=[int64]$q}}}catch{};" +
+    "$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n -and $n -notmatch 'Remote Display'){$v=[int64]$vr[$n];if($v -le 0){$a=[int64]$_.AdapterRAM;if($a -gt 0 -and $a -lt 4290000000){$v=$a}};if($v -gt 0){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
     // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
     "$s=@{};try{$m=Get-MpComputerStatus;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}catch{};" +
     // bl: BitLocker ổ C: (0 = chưa bảo vệ, 1 = đang bảo vệ, 2 = không rõ). Không có trên Windows Home
