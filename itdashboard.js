@@ -562,9 +562,12 @@ module.exports.itdashboard = function (parent) {
         };
     }
 
-    var page = null;
+    // Đọc lại dashboard.html khi file đổi (so sánh thời điểm sửa), nên thay file không cần restart MeshCentral
+    var page = null, pageMtime = 0;
     function getPage() {
-        if (page == null) page = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
+        var f = path.join(__dirname, 'dashboard.html');
+        try { var m = fs.statSync(f).mtimeMs; if (page == null || m !== pageMtime) { page = fs.readFileSync(f, 'utf8'); pageMtime = m; } }
+        catch (e) { if (page == null) throw e; }
         return page;
     }
 
