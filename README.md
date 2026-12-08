@@ -42,11 +42,11 @@ Module trên agent đọc tên card màn hình và VRAM: Windows lấy tên từ
 
 ## Bảng danh sách thiết bị
 Chọn số dòng mỗi trang (10, 20, 50, 100 hoặc Tất cả) ở dưới bảng; lựa chọn được nhớ theo trình duyệt. Khi in PDF luôn in tất cả các dòng đang lọc.
-Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ; hàng KPI luôn in ở dạng đầy đủ (không in dạng thu gọn) và bảng thiết bị bắt đầu ở trang mới.
+Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ; hàng KPI luôn in ở dạng đầy đủ (không in dạng thu gọn) và bảng thiết bị nối tiếp ngay sau khối trước (không ép sang trang mới, tránh trang trống).
 
 - **STT**: số thứ tự theo thứ tự đang hiển thị (tiếp nối giữa các trang), không sắp xếp theo cột này.
 - **CPU**: tên bộ vi xử lý kèm số nhân / số luồng (cột "Tải CPU" bên cạnh là % đang dùng). Tên CPU do module agent đọc (Windows: `Win32_Processor`; Linux: `/proc/cpuinfo` và `nproc`) nên máy nào chưa nạp module mới sẽ hiện "—" cho đến chu kỳ thu thập kế tiếp sau khi cập nhật plugin, restart MeshCentral và agent kết nối lại. Ô tìm kiếm cũng tìm theo tên CPU.
-- Cột **Thời gian** đã bỏ; thời lượng offline và lý do mất kết nối bất thường hiện ngay dưới trạng thái của máy.
+- Cột **Thời gian** đã bỏ; thời lượng offline hiện ngay dưới trạng thái của máy (rê chuột vào để xem "Offline từ ...").
 - Thứ tự cột: STT, Trạng thái, Tên máy, Nhóm, Hệ điều hành, CPU, Card màn hình, IP, Tải CPU, RAM, Ổ hệ thống, Uptime, Bảo mật. Hàng tiêu đề căn giữa, có nền màu; bấm vào tiêu đề để sắp xếp.
 - Hàng thống kê (KPI) ở đầu trang được ghim lại khi cuộn trang và tự thu gọn. Đã bỏ khung "Bản dựng agent" (bộ lọc "Agent cũ / chưa rõ" vẫn còn).
 - Hàng xen kẽ màu (có cả giao diện tối), cột Bảo mật rộng hơn và mỗi mục Defender / BitLocker không bị ngắt giữa chừng. Hàng thống kê ở đầu trang tô màu theo loại số liệu; ô cảnh báo bằng 0 chuyển xám để ô có vấn đề nổi bật.
@@ -56,10 +56,8 @@ Nút **Export** ở đầu bảng "Danh sách thiết bị" xuất đúng danh s
 - **Xuất PDF**: mở hộp thoại in của trình duyệt chỉ với bảng thiết bị, kèm giờ xuất, số thiết bị và bộ lọc đang dùng. Chọn "Lưu dạng PDF" làm máy in.
 - **Xuất Excel / CSV**: tải tệp `danh-sach-thiet-bi-<ngày-giờ>.csv` (UTF-8, mở được bằng Excel). Cột IP public chỉ có khi đăng nhập admin toàn quyền.
 
-## Phân biệt tắt máy bình thường và mất kết nối bất thường
-- **Máy luôn bật** (server, NVR, camera...): gắn thẻ `always-on` (hoặc `luon-bat`, `24x7`; viết hoa, có dấu như "Luôn bật" cũng được) cho thiết bị trong MeshCentral. Máy này offline quá `alwaysOnMinutes` phút (mặc định 3) thì báo đỏ ngay, hiện nhãn "luôn bật" cạnh tên.
-- **Máy văn phòng**: chỉ báo bất thường khi rớt kết nối **trong giờ làm việc** quá `officeOfflineMinutes` phút (mặc định 5). Tắt máy cuối ngày (trong `endGraceMinutes` phút trước giờ tan), ngoài giờ hoặc cuối tuần là bình thường.
-- Chỉ kết luận khi plugin tự ghi nhận được lúc máy chuyển sang offline. Máy chỉ có mốc "kết nối cuối" thì hiện "Kết nối cuối ..." và không bị báo bất thường.
+## Trạng thái offline
+(Đã bỏ phần cảnh báo "mất kết nối bất thường" và thẻ KPI tương ứng từ 1.0.27.)
 - Mọi máy offline đều hiện rõ "Offline từ <giờ> hôm nay/hôm qua/ngày" kèm thời lượng.
 - Ngay sau khi MeshCentral khởi động lại (`restartGraceMinutes`, mặc định 15 phút) plugin không coi máy chưa kịp kết nối lại là offline. Các mẫu rơi vào khoảng đó bị bỏ khỏi biểu đồ và mục "Thấp nhất" (không vẽ nhãn hay vạch đánh dấu); mục "Thấp nhất" chỉ tính trong giờ làm việc. Mốc khởi động chỉ được ghi từ phiên bản 1.0.18 trở đi.
 - Khối "Cần xử lý" có chiều cao cố định bằng khung biểu đồ, danh sách dài thì cuộn bên trong; mặc định mở tab **Tất cả**: mọi vấn đề gộp theo từng máy, xếp theo mức độ (Nghiêm trọng, Cần xử lý, Lưu ý).
@@ -76,8 +74,8 @@ Dùng chức năng in của trình duyệt (Ctrl+P, chọn "Lưu dạng PDF"). T
 - `offlineDays`: ngưỡng coi là "offline lâu" (mặc định 7)
 - `sampleMinutes`: chu kỳ ghi mẫu cho biểu đồ (mặc định 5)
 - `keepDays`: số ngày giữ lịch sử (mặc định 7)
-- `workHours` (mặc định `"08:00-17:00"`), `workDays` (0 = Chủ nhật ... 6 = Thứ bảy; mặc định `[1,2,3,4,5,6]`, tức thứ Hai đến thứ Bảy), `utcOffsetMinutes` (mặc định 420 = UTC+7): giờ làm việc dùng để phân biệt tắt máy bình thường với mất kết nối
-- `alwaysOnMinutes` (3), `officeOfflineMinutes` (5), `endGraceMinutes` (30), `restartGraceMinutes` (15), `alwaysOnTags` (danh sách thẻ bổ sung được coi là máy luôn bật)
+- `workHours` (mặc định `"08:00-17:00"`), `workDays` (0 = Chủ nhật ... 6 = Thứ bảy; mặc định `[1,2,3,4,5,6]`, tức thứ Hai đến thứ Bảy), `utcOffsetMinutes` (mặc định 420 = UTC+7): giờ làm việc dùng cho biểu đồ (vùng xám và mục "Thấp nhất")
+- `restartGraceMinutes` (15). Các tùy chọn `alwaysOnMinutes`, `officeOfflineMinutes`, `endGraceMinutes`, `alwaysOnTags` không còn tác dụng.
 - `metricsMinutes`: chu kỳ (phút) lấy CPU/RAM/ổ đĩa/uptime từ agent (mặc định 10, đặt 0 để tắt)
 
 Lịch sử lưu ở `meshcentral-data/itdashboard-state.json`. Nhớ backup cùng `meshcentral-data`.
