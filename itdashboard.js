@@ -415,10 +415,13 @@ module.exports.itdashboard = function (parent) {
     }
 
     // ---- Phân loại hệ điều hành ----
-    // fam: windows | linux | mac | other (dùng cho thống kê tiến độ chuyển Windows -> Linux Mint)
+    // fam: windows | linux | mac | other (dùng cho thống kê tiến độ chuyển Windows -> Linux)
     function classifyOS(desc) {
-        var d = String(desc || '').toLowerCase(), m;
+        var raw = String(desc || '').trim();
+        var d = raw.toLowerCase(), m;
         if (!d) return { name: 'Không rõ', eol: false, fam: 'other' };
+
+        // Windows
         if (d.indexOf('windows') >= 0) {
             if (/server/.test(d)) {
                 m = d.match(/(20\d\d)/);
@@ -431,12 +434,53 @@ module.exports.itdashboard = function (parent) {
             if (m) return { name: 'Windows ' + m[1], eol: true, fam: 'windows' };
             return { name: 'Windows (khác)', eol: false, fam: 'windows' };
         }
+
+        // macOS
         if (/mac|darwin/.test(d)) return { name: 'macOS', eol: false, fam: 'mac' };
-        if (/linux mint|linuxmint/.test(d)) {
-            m = d.match(/(\d+(?:\.\d+)?)/);
+
+        // Zorin OS (vd: "Zorin OS 18.2")
+        if (/zorin\s*os|zorinos/.test(d)) {
+            m = raw.match(/zorin\s*os\s*([0-9]+(?:\.[0-9]+)?)/i);
+            return { name: 'Zorin OS' + (m ? ' ' + m[1] : ''), eol: false, fam: 'linux' };
+        }
+
+        // CaramOS (vd: "CaramOS 1.5.4.4 Cinnamon")
+        if (/caram\s*os|caramos/.test(d)) {
+            m = raw.match(/caram\s*os\s*([0-9]+(?:\.[0-9]+(?:\.[0-9]+)*)?)/i);
+            return { name: 'CaramOS' + (m ? ' ' + m[1] : ''), eol: false, fam: 'linux' };
+        }
+
+        // Linux Mint (vd: "Linux Mint 22.3")
+        if (/linux\s*mint|linuxmint/.test(d)) {
+            m = raw.match(/linux\s*mint\s*([0-9]+(?:\.[0-9]+)?)/i) || raw.match(/([0-9]+(?:\.[0-9]+)?)/);
             return { name: 'Linux Mint' + (m ? ' ' + m[1] : ''), eol: false, fam: 'linux', mint: true };
         }
-        if (/linux|ubuntu|debian|centos|red hat|rhel|fedora|rocky|alma|suse|caramos/.test(d)) return { name: 'Linux', eol: false, fam: 'linux' };
+
+        // Các distro Linux khác có số phiên bản
+        var distros = [
+            { re: /\bubuntu\b/i, ver: /\bubuntu\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'Ubuntu' },
+            { re: /\bdebian\b/i, ver: /\bdebian(?:\s+gnu\/linux)?\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'Debian' },
+            { re: /\bfedora\b/i, ver: /\bfedora(?:\s+linux)?\s+([0-9]+)/i, label: 'Fedora' },
+            { re: /\brocky(?:\s+linux)?\b/i, ver: /\brocky(?:\s+linux)?\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'Rocky Linux' },
+            { re: /\balmalinux\b|\balma\s*linux\b/i, ver: /\balma(?:linux|\s*linux)?\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'AlmaLinux' },
+            { re: /\bcentos(?:\s+stream)?\b/i, ver: /\bcentos(?:\s+stream)?\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'CentOS' },
+            { re: /\bred\s*hat|\brhel\b/i, ver: /\b(?:red\s*hat(?:\s+enterprise\s+linux)?|rhel)\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'RHEL' },
+            { re: /\bopensuse\b|\bsuse\b/i, ver: /\b(?:open)?suse(?:\s+leap|\s+tumbleweed)?\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'openSUSE' },
+            { re: /\barch(?:\s*linux)?\b/i, ver: null, label: 'Arch Linux' },
+            { re: /\bkali(?:\s*linux)?\b/i, ver: /\bkali(?:\s+linux)?\s+([0-9]+(?:\.[0-9]+)?)/i, label: 'Kali Linux' }
+        ];
+        for (var i = 0; i < distros.length; i++) {
+            if (distros[i].re.test(d)) {
+                var vm = distros[i].ver ? raw.match(distros[i].ver) : null;
+                return { name: distros[i].label + (vm ? ' ' + vm[1] : ''), eol: false, fam: 'linux' };
+            }
+        }
+
+        // Các trường hợp Linux còn lại
+        if (/linux|ubuntu|debian|centos|red hat|rhel|fedora|rocky|alma|suse|caramos|zorin/.test(d)) {
+            return { name: 'Linux', eol: false, fam: 'linux' };
+        }
+
         return { name: 'Khác', eol: false, fam: 'other' };
     }
 
