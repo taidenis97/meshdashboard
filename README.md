@@ -40,14 +40,17 @@ Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCe
 ## Card màn hình (GPU)
 Module trên agent đọc tên card màn hình và VRAM: Windows lấy tên từ `Win32_VideoController` và VRAM 64 bit từ registry của driver (WMI `AdapterRAM` chỉ tối đa 4 GB nên chỉ dùng làm dự phòng); Linux lấy tên từ `lspci`, VRAM từ `nvidia-smi` (NVIDIA) hoặc sysfs (AMD, khi máy chỉ có một card AMD). Card Intel dùng bộ nhớ chia sẻ nên VRAM chỉ mang tính tham khảo. Cột "Card màn hình" tìm kiếm và sắp xếp được. Dữ liệu đi từ agent về server (`itdashboard.js`, trường `g`) rồi mới tới giao diện, nên cần cập nhật **cả** server lẫn `modules_meshcore/itdashboard.js` và restart MeshCentral.
 
+## Màn hình kết nối
+Module agent đọc danh sách màn hình đang cắm vào máy: hãng, model, số serial, năm sản xuất, kích thước chéo (inch) và loại cổng (HDMI, DisplayPort, DVI, VGA, Nội bộ). Windows đọc từ WMI `root\wmi` (`WmiMonitorID`, `WmiMonitorBasicDisplayParams`, `WmiMonitorConnectionParams`); Linux giải mã EDID trong `/sys/class/drm/card*-*/edid` (chỉ cổng đang cắm màn hình). Máy ảo, máy chưa cắm màn hình hoặc màn hình không có EDID sẽ hiện "—". Cột "Màn hình" tìm kiếm (theo hãng, model, serial) và sắp xếp (theo số màn hình) được; số serial và năm sản xuất xem khi rê chuột; CSV có thêm hai cột "Số màn hình" và "Màn hình". Dữ liệu đi theo trường `mo` từ agent về server, nên cần cập nhật **cả** server, `modules_meshcore/itdashboard.js` và `dashboard.html`, rồi restart MeshCentral.
+
 ## Bảng danh sách thiết bị
 Chọn số dòng mỗi trang (10, 20, 50, 100 hoặc Tất cả) ở dưới bảng; lựa chọn được nhớ theo trình duyệt. Khi in PDF luôn in tất cả các dòng đang lọc.
-Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ; hàng KPI luôn in ở dạng đầy đủ (không in dạng thu gọn) và bảng thiết bị nối tiếp ngay sau khối trước (không ép sang trang mới, tránh trang trống).
+Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình và Màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ; hàng KPI luôn in ở dạng đầy đủ (không in dạng thu gọn) và bảng thiết bị nối tiếp ngay sau khối trước (không ép sang trang mới, tránh trang trống).
 
 - **STT**: số thứ tự theo thứ tự đang hiển thị (tiếp nối giữa các trang), không sắp xếp theo cột này.
 - **CPU**: tên bộ vi xử lý kèm số nhân / số luồng (cột "Tải CPU" bên cạnh là % đang dùng). Tên CPU do module agent đọc (Windows: `Win32_Processor`; Linux: `/proc/cpuinfo` và `nproc`) nên máy nào chưa nạp module mới sẽ hiện "—" cho đến chu kỳ thu thập kế tiếp sau khi cập nhật plugin, restart MeshCentral và agent kết nối lại. Ô tìm kiếm cũng tìm theo tên CPU.
 - Cột **Thời gian** đã bỏ; thời lượng offline hiện ngay dưới trạng thái của máy (rê chuột vào để xem "Offline từ ...").
-- Thứ tự cột: STT, Trạng thái, Tên máy, Nhóm, Hệ điều hành, CPU, Card màn hình, IP, Tải CPU, RAM, Ổ hệ thống, Uptime, Bảo mật. Hàng tiêu đề căn giữa, có nền màu; bấm vào tiêu đề để sắp xếp.
+- Thứ tự cột: STT, Trạng thái, Tên máy, Nhóm, Hệ điều hành, CPU, Card màn hình, Màn hình, IP, Tải CPU, RAM, Ổ hệ thống, Uptime, Bảo mật. Hàng tiêu đề căn giữa, có nền màu; bấm vào tiêu đề để sắp xếp.
 - Hàng thống kê (KPI) ở đầu trang được ghim lại khi cuộn trang và tự thu gọn. Đã bỏ khung "Bản dựng agent" (bộ lọc "Agent cũ / chưa rõ" vẫn còn).
 - Hàng xen kẽ màu (có cả giao diện tối), cột Bảo mật rộng hơn và mỗi mục Defender / BitLocker không bị ngắt giữa chừng. Hàng thống kê ở đầu trang tô màu theo loại số liệu; ô cảnh báo bằng 0 chuyển xám để ô có vấn đề nổi bật.
 

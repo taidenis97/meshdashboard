@@ -159,7 +159,7 @@ td.st .dot{margin-right:6px}
 
 /* Màn hình hẹp: ẩn bớt cột phụ để bảng luôn vừa chiều ngang, không có thanh cuộn ngang */
 @media screen and (max-width:1280px){ .c-uptime{display:none} }
-@media screen and (max-width:1160px){ .c-gpu{display:none} }
+@media screen and (max-width:1160px){ .c-gpu,.c-mon{display:none} }
 @media screen and (max-width:1060px){ .c-os,.c-cpumodel{display:none} }
 @media screen and (max-width:820px){ .c-group,.c-ip,.c-disk{display:none} }
 
@@ -272,7 +272,7 @@ td.st .dot{margin-right:6px}
   <section class="panel" id="tablePanel" aria-labelledby="tblTitle">
     <h2 id="tblTitle">Danh sách thiết bị</h2>
     <div class="filters">
-      <input id="q" type="search" placeholder="Tìm theo tên, IP, CPU, GPU, nhóm, thẻ" aria-label="Tìm thiết bị">
+      <input id="q" type="search" placeholder="Tìm theo tên, IP, CPU, GPU, màn hình, nhóm, thẻ" aria-label="Tìm thiết bị">
       <select id="fStatus" aria-label="Lọc theo trạng thái">
         <option value="all">Mọi trạng thái</option><option value="on">Online</option>
         <option value="off">Offline dưới ngưỡng</option><option value="offlong">Offline lâu</option>
@@ -423,6 +423,7 @@ function prep() {
   S.devs.forEach(function (x) {
     var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = []; x.resCrit = false;
     x.gpus = (m && Array.isArray(m.g)) ? m.g : [];
+    x.mons = (m && Array.isArray(m.mo)) ? m.mo : [];
     if (!m) return;
     x.mxFresh = x.cls === 'on' && (d.generatedAt - m.t) < staleMs;
     if (m.mt > 0 && m.mf != null) x.ramPct = Math.round(100 * (m.mt - m.mf) / m.mt);
@@ -730,9 +731,9 @@ function renderDistributions() {
     h('div', { class: 'sub', text: sub }));
 }
 
-var COLS = [['stt', 'STT'], ['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['cpumodel', 'CPU'], ['gpu', 'Card màn hình'], ['ip', 'IP'], ['cpu', 'Tải CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['sec', 'Bảo mật']];
+var COLS = [['stt', 'STT'], ['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['cpumodel', 'CPU'], ['gpu', 'Card màn hình'], ['mon', 'Màn hình'], ['ip', 'IP'], ['cpu', 'Tải CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['sec', 'Bảo mật']];
 // Độ rộng mỗi cột (% bảng); tổng = 100. Cột ẩn trên màn hình hẹp được chia lại tự động.
-var COLW = { stt: 3.5, status: 7, name: 8.5, group: 5.5, os: 6.5, cpumodel: 11, gpu: 11, ip: 7.5, cpu: 5.5, ram: 6.5, disk: 8, uptime: 5.5, sec: 13.5 };
+var COLW = { stt: 3.5, status: 6.5, name: 8, group: 5, os: 6, cpumodel: 9, gpu: 9, mon: 9, ip: 7, cpu: 5.5, ram: 6.5, disk: 7, uptime: 5, sec: 13 };
 function renderHead() {
   var cg = $('colgroup'); clear(cg);
   COLS.forEach(function (c) { cg.append(h('col', { class: 'c-' + c[0], style: 'width:' + (COLW[c[0]] || 8) + '%' })); });
@@ -748,12 +749,22 @@ function renderHead() {
       onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(); } } }));
   });
 }
+var MFR = { ACI: 'Asus', ACR: 'Acer', AOC: 'AOC', AUS: 'Asus', BNQ: 'BenQ', CMN: 'Chimei Innolux', DEL: 'Dell', GSM: 'LG', HKC: 'HKC', HWP: 'HP', IVM: 'Iiyama', LEN: 'Lenovo', LGD: 'LG Display', MSI: 'MSI', PHL: 'Philips', SAM: 'Samsung', SDC: 'Samsung', SNY: 'Sony', VSC: 'ViewSonic', BOE: 'BOE', AUO: 'AU Optronics', LTN: 'Lenovo', NEC: 'NEC', EIZ: 'Eizo' };
+// Tên hiển thị của một màn hình: "Dell P2422H" (bỏ tên hãng nếu model đã có sẵn)
+function monName(o) {
+  var br = MFR[o.m] || o.m || '', n = o.n || '';
+  if (!n) return br || 'Không rõ';
+  return (br && n.toLowerCase().indexOf(br.toLowerCase()) !== 0) ? br + ' ' + n : n;
+}
+function monMeta(o) { return [o.z ? o.z + '"' : '', o.t || ''].filter(Boolean).join(' · '); }
+function monTitle(o) { return monName(o) + (o.z ? '\nKích thước: ' + o.z + ' inch' : '') + (o.t ? '\nKết nối: ' + o.t : '') + (o.s ? '\nSố serial: ' + o.s : '') + (o.y ? '\nNăm sản xuất: ' + o.y : ''); }
 function sortVal(x, k) {
   switch (k) {
     case 'status': return RANK[x.vc];
     case 'name': return x.name.toLowerCase();
     case 'group': return x.group.toLowerCase();
     case 'os': return x.os.toLowerCase();
+    case 'mon': return x.mons && x.mons.length ? x.mons.length * 1000 : -1;
     case 'gpu': return (x.gpus && x.gpus[0] ? x.gpus[0] : 'zzz').toLowerCase();
     case 'ip': return (x.lan && x.lan[0]) || x.ip;
     case 'cpumodel': return (x.mx && x.mx.cn ? x.mx.cn : 'zzz').toLowerCase();
@@ -779,7 +790,7 @@ function renderTable() {
     if (S.bl === 'off' && x.bl !== 0) return false;
     if (S.bl === 'on' && x.bl !== 1) return false;
     if (S.q) {
-      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + (x.gpus || []).join(' ') + ' ' + (x.mx && x.mx.cn ? x.mx.cn : '') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
+      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + (x.gpus || []).join(' ') + ' ' + (x.mons || []).map(function (o) { return monName(o) + ' ' + (o.s || ''); }).join(' ') + ' ' + (x.mx && x.mx.cn ? x.mx.cn : '') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
       if (hay.indexOf(S.q) < 0) return false;
     }
     return true;
@@ -806,6 +817,13 @@ function renderTable() {
             return h('div', { class: idx > 0 ? 'muted' : '', style: idx > 0 ? 'font-size:12px' : '', text: gName.replace(/\((R|TM)\)/g, '') });
           }))
       : h('td', { class: 'muted', title: when, text: '—' });
+    // Màn hình kết nối: thông tin tĩnh nên vẫn hiện khi số liệu đã cũ. Mỗi màn hình một dòng: tên, rồi kích thước / cổng kết nối
+    var tdMon = (x.mons && x.mons.length)
+      ? h('td', { title: x.mons.map(monTitle).join('\n\n') + '\n\n' + when },
+          x.mons.map(function (o, idx) {
+            return h('div', { style: idx > 0 ? 'margin-top:3px' : '' }, h('div', { class: 'cpun', text: monName(o) }), monMeta(o) ? h('div', { class: 'muted sub', text: monMeta(o) }) : null);
+          }))
+      : h('td', { class: 'muted', title: m ? (x.fam === 'windows' || x.fam === 'linux' ? 'Không phát hiện màn hình (máy ảo, chưa cắm màn hình hoặc agent chưa cập nhật module)' : when) : when, text: '—' });
     // CPU (model): thông tin tĩnh nên vẫn hiện khi số liệu đã cũ. Rút gọn "Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz" -> "Intel Core i5-10400 @ 2.90GHz"
     var cpuShort = function (n) { return n.replace(/\((R|TM|tm|r)\)/g, '').replace(/\s+(CPU|Processor)\b/gi, '').replace(/\s+/g, ' ').trim(); };
     var tdCpuName = (m && m.cn)
@@ -845,6 +863,7 @@ function renderTable() {
       h('td', { title: x.osdesc, text: x.os }),
       tdCpuName,
       tdGpu,
+      tdMon,
       h('td', { title: S.data.isAdmin ? 'IP public: ' + (x.ip || '—') + (x.lan.length ? '\nIP nội bộ: ' + x.lan.join(', ') : '') : (x.lan.length ? 'IP nội bộ: ' + x.lan.join(', ') : '') },
         x.lan.length ? x.lan.slice(0, 2).map(function (ipv, i) { return h('div', { class: i ? 'muted sub' : '', text: ipv }); })
                      : h('span', { class: 'muted', text: (S.data.isAdmin && x.ip) ? shortIp(x.ip) : '—' })),
@@ -934,13 +953,13 @@ function exportCsv() {
   $('exp').open = false;
   if (!S.rows) return;
   var admin = S.data.isAdmin, now = S.data.generatedAt;
-  var head = ['STT', 'Trạng thái', 'Tên máy', 'Ghi chú', 'Nhóm', 'Hệ điều hành', 'CPU', 'Số nhân', 'Số luồng', 'Card màn hình', 'IP nội bộ'];
+  var head = ['STT', 'Trạng thái', 'Tên máy', 'Ghi chú', 'Nhóm', 'Hệ điều hành', 'CPU', 'Số nhân', 'Số luồng', 'Card màn hình', 'Số màn hình', 'Màn hình', 'IP nội bộ'];
   if (admin) head.push('IP public');
   head = head.concat(['Tải CPU (%)', 'RAM dùng (%)', 'RAM dùng', 'RAM tổng', 'Ổ hệ thống', 'Ổ trống', 'Ổ tổng', 'Ổ trống (%)', 'Uptime', 'Bảo mật', 'Defender', 'BitLocker C:']);
   var lines = [head.map(csvCell).join(',')];
   S.rows.forEach(function (x, i) {
     var m = x.mx, sx = m && m.s, fresh = m && x.mxFresh;
-    var row = [i + 1, STATUS_TEXT[x.vc], x.name, x.desc, x.group, x.os, m && m.cn || '', m && m.cc || '', m && m.ct || '', (x.gpus || []).join(' | '), x.lan.join(' | ')];
+    var row = [i + 1, STATUS_TEXT[x.vc], x.name, x.desc, x.group, x.os, m && m.cn || '', m && m.cc || '', m && m.ct || '', (x.gpus || []).join(' | '), (x.mons || []).length || '', (x.mons || []).map(function (o) { return monName(o) + (monMeta(o) ? ' (' + monMeta(o) + ')' : '') + (o.s ? ' SN ' + o.s : ''); }).join(' | '), x.lan.join(' | ')];
     if (admin) row.push(x.ip || '');
     row = row.concat([
       fresh && m.c != null ? m.c : '', x.ramPct != null ? x.ramPct : '', x.ramPct != null ? fmtBytes(m.mt - m.mf) : '', x.ramPct != null ? fmtBytes(m.mt) : '',
