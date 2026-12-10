@@ -63,8 +63,8 @@ var LINUX_LINES = [
     "if command -v lspci >/dev/null 2>&1; then lspci -mm 2>/dev/null | awk -F'\"' '/\"(VGA|3D|Display)[^\"]*\"/{print \"G \" $4 \" \" $6}'; else for u in /sys/class/drm/card[0-9]/device/uevent; do [ -r \"$u\" ] && grep -E '^(PCI_ID|DRIVER)=' \"$u\" | tr '\\n' ' ' | sed 's/^/G /;s/$/\\n/'; done; fi",
     "if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | sed 's/^/N /'; fi",
     'for f in /sys/class/drm/card[0-9]/device/mem_info_vram_total; do [ -r "$f" ] && echo "V $(cat "$f")"; done; true',
-    // E <cổng> <128 byte đầu của EDID dạng hex>: chỉ cổng đang cắm màn hình mới có EDID khác rỗng
-    "for e in /sys/class/drm/card[0-9]*-*/edid; do [ -s \"$e\" ] && echo \"E $(basename $(dirname \"$e\")) $(head -c 128 \"$e\" | od -An -v -tx1 | tr -d ' \\n')\"; done; true"
+    // E <cổng> <128 byte đầu của EDID dạng hex>. Lưu ý: tệp edid trong sysfs luôn báo kích thước 0 nên không dùng [ -s ]; cổng không cắm màn hình thì đọc ra rỗng
+    "for e in /sys/class/drm/card[0-9]*-*/edid; do [ -r \"$e\" ] || continue; h=$(head -c 128 \"$e\" 2>/dev/null | od -An -v -tx1 | tr -d ' \\n'); [ -n \"$h\" ] && echo \"E $(basename $(dirname \"$e\")) $h\"; done; true"
 ];
 
 // Giải mã EDID (hex) -> { m: mã hãng 3 chữ, n: tên model, s: số serial, y: năm sản xuất, z: kích thước chéo (inch) }
