@@ -182,8 +182,9 @@ var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     // (HardwareInformation.qwMemorySize), dùng AdapterRAM làm dự phòng khi nhỏ hơn 4 GB.
     "$vr=@{};try{Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue|ForEach-Object{$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;$q=$p.'HardwareInformation.qwMemorySize';if($q -is [byte[]]){$q=[BitConverter]::ToInt64(([byte[]]($q+(,0*8)))[0..7],0)};if($p.DriverDesc -and $q){$vr[[string]$p.DriverDesc]=[int64]$q}}}catch{};" +
     "$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n -and $n -notmatch 'Remote Display'){$v=[int64]$vr[$n];if($v -le 0){$a=[int64]$_.AdapterRAM;if($a -gt 0 -and $a -lt 4290000000){$v=$a}};if($v -gt 0){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
+    // Chỉ hỏi Defender khi dịch vụ WinDefend đang chạy (tắt / dùng AV khác thì Get-MpComputerStatus lỗi hoặc chậm, làm cả lượt thu thập quá hạn)
     // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
-    "$s=@{};try{$m=Get-MpComputerStatus;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}catch{};" +
+    "$s=@{};try{if((Get-Service WinDefend -ErrorAction Stop).Status -eq 'Running'){$m=Get-MpComputerStatus -ErrorAction Stop;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}}catch{};" +
     // bl: BitLocker ổ C: (0 = chưa bảo vệ, 1 = đang bảo vệ, 2 = không rõ). Không có trên Windows Home
     "try{$v=Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='C:'\";if($v){$s.bl=[int]$v.ProtectionStatus}}catch{};" +
     // rb: đang chờ khởi động lại để hoàn tất cập nhật
@@ -234,7 +235,7 @@ function collect(parent) {
         if (plat === 'win32') {
             var root = (process.env && process.env['windir']) || 'C:\\Windows';
             exec(root + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
-                ['powershell', '-NoProfile', '-NonInteractive', '-NoLogo', '-Command', '-'], [WIN_SCRIPT], 30000,
+                ['powershell', '-NoProfile', '-NonInteractive', '-NoLogo', '-Command', '-'], [WIN_SCRIPT], 45000,
                 function (out) { var r = null; try { r = out ? parseWindows(out) : null; } catch (e) { } finish(r); });
         } else if (plat === 'linux') {
             exec('/bin/sh', ['sh'], LINUX_LINES, 20000,
