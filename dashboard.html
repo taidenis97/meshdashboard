@@ -431,31 +431,38 @@ function prep() {
     x.group = d.groups[x.g] ? d.groups[x.g].name : '';
     return x;
   });
-  var staleMs = Math.max(3 * (d.metricsMinutes || 10), 30) * 60000;
+  var staleMs = Math.max(3 * (d.metricsMinutes || 10), 30) * 60000;   // nhóm đổi liên tục (CPU %, RAM, uptime)
+  var slowStaleMs = 36 * 3600000;                                       // nhóm đổi chậm (ổ đĩa, Defender, chờ khởi động lại, tường lửa): cập nhật lúc kết nối và mỗi ngày
   S.devs.forEach(function (x) {
-    var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = []; x.resCrit = false;
+    var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.slowFresh = false; x.fw = ''; x.fwNote = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = []; x.resCrit = false;
     x.gpus = (m && Array.isArray(m.g)) ? m.g : [];
     x.ftype = (m && FTYPE[m.ft]) ? FTYPE[m.ft] : '';   // Laptop / Desktop / Máy ảo
     x.mons = (m && Array.isArray(m.mo)) ? m.mo : [];
     if (!m) return;
-    x.mxFresh = x.cls === 'on' && (d.generatedAt - m.t) < staleMs;
+    var tf = m.tf || m.t, tw = m.tw || m.t;
+    x.mxFresh = x.cls === 'on' && (d.generatedAt - tf) < staleMs;
+    x.slowFresh = x.cls === 'on' && (d.generatedAt - tw) < slowStaleMs;
     if (m.mt > 0 && m.mf != null) x.ramPct = Math.round(100 * (m.mt - m.mf) / m.mt);
-    var ds = m.d || [];
+    var ds = m.d || [], sx = m.s || {};
     x.disk = ds.filter(function (k) { return k.n === 'C:' || k.n === '/'; })[0] || ds.slice().sort(function (a, b) { return b.t - a.t; })[0] || null;
     if (x.disk) x.diskFreePct = Math.round(100 * x.disk.f / x.disk.t);
-    if (x.mxFresh) {
+    x.fw = sx.fw || '';                                                    // tường lửa Linux: ufw / firewalld / iptables / nftables / none / ?
+    x.fwNote = x.fam === 'linux' && x.slowFresh && x.fw === 'none';        // chưa bật tường lửa: mức "Lưu ý", không tính là cảnh báo
+    if (x.slowFresh) {
       ds.forEach(function (k) {
         var fp = Math.round(100 * k.f / k.t);
         if (fp <= 15 || k.f < 10 * 1073741824) { x.resWarn.push('ổ ' + k.n + ' còn ' + fmtBytes(k.f) + ' (' + fp + '%)'); if (fp <= 10) x.resCrit = true; }
       });
-      if (x.ramPct != null && x.ramPct >= 90) x.resWarn.push('RAM ' + x.ramPct + '%');
-      var sx = m.s || {}, upDays = Math.floor((m.u + (d.generatedAt - m.t) / 1000) / 86400);
       if (sx.rb === true) x.resWarn.push('cần khởi động lại để hoàn tất cập nhật');
-      if (m.u > 0 && upDays >= 30) x.resWarn.push('chạy liên tục ' + upDays + ' ngày chưa khởi động lại');
       if (sx.dm === 'Normal') {
         if (sx.dr === false) x.resWarn.push('Defender tắt bảo vệ thời gian thực');
         if (sx.da != null && sx.da >= 7) x.resWarn.push('mẫu virus Defender cũ ' + sx.da + ' ngày');
       }
+    }
+    if (x.mxFresh) {
+      if (x.ramPct != null && x.ramPct >= 90) x.resWarn.push('RAM ' + x.ramPct + '%');
+      var upDays = Math.floor((m.u + (d.generatedAt - tf) / 1000) / 86400);
+      if (m.u > 0 && upDays >= 30) x.resWarn.push('chạy liên tục ' + upDays + ' ngày chưa khởi động lại');
     }
   });
   var maxBy = {}, gk = function (x) { return String(x.aid != null ? x.aid : x.fam); };
@@ -648,6 +655,7 @@ function issuesOf(x) {
   var r = [];
   if (x.cls === 'offlong') r.push({ sev: 3, text: 'offline ' + fmtDur(x.offFor) });
   if (x.secState === 'warn') r.push({ sev: 3, text: 'bảo mật: ' + x.bad.join(', ') });
+  if (x.fwNote && x.cls === 'on') r.push({ sev: 1, text: 'chưa bật tường lửa' });
   if (x.resWarn.length) r.push({ sev: x.resCrit ? 3 : 2, text: x.resWarn.join(', ') });
   if (x.eol) r.push({ sev: 1, text: x.os + ' hết hỗ trợ' });
   if (x.agOld) r.push({ sev: 1, text: 'agent bản cũ' });
@@ -690,7 +698,7 @@ function renderAttention() {
   clear(box);
   var cur = defs.filter(function (t) { return t[0] === S.tab; })[0], list = attentionList(S.tab);
   if (!list.length) {
-    box.append(h('div', { class: 'empty', text: (S.tab === 'res' && !c.mxN) ? 'Chưa nhận được số liệu tài nguyên từ agent nào. Sau khi cập nhật plugin cần restart MeshCentral, các agent sẽ nạp module mới khi kết nối lại và gửi số liệu sau vài phút.' : 'Không có thiết bị nào cần xử lý ở mục này.' }));
+    box.append(h('div', { class: 'empty', text: (S.tab === 'res' && !c.mxN) ? 'Chưa nhận được số liệu tài nguyên từ agent nào. Sau khi cập nhật plugin cần restart MeshCentral, các agent sẽ nạp module mới khi kết nối lại và gửi số liệu sau vài phút (ổ đĩa, Defender, tường lửa gửi lúc kết nối và mỗi ngày).' : 'Không có thiết bị nào cần xử lý ở mục này.' }));
     return;
   }
   var isAll = S.tab === 'all';
@@ -824,7 +832,7 @@ function renderTable() {
   var from = size ? S.page * size : 0, shown = rows.slice(from, from + (size || 1000));
   var body = $('tbody'); clear(body);
   shown.forEach(function (x, idx0) {
-    var m = x.mx, when = m ? 'Số liệu lúc ' + fmtTime(m.t) : 'Chưa nhận được số liệu từ agent',
+    var m = x.mx, when = m ? 'Số liệu lúc ' + fmtTime(m.tf || m.t) : 'Chưa nhận được số liệu từ agent',
         dim = m && !x.mxFresh ? 'muted' : '', none = function () { return h('td', { class: 'muted', title: when, text: '—' }); };
     var tdGpu = (x.gpus && x.gpus.length)
       ? h('td', { title: x.gpus.join('\n') + '\n' + when },
@@ -850,17 +858,19 @@ function renderTable() {
     var tdRam = (m && x.ramPct != null) ? h('td', { class: dim, title: when },
       x.ramPct + '%', meter(x.ramPct, x.ramPct >= 95 ? 'crit' : (x.ramPct >= 90 ? 'warn' : '')),
       h('div', { class: 'muted', style: 'font-size:12px', text: fmtBytes(m.mt - m.mf) + ' / ' + fmtBytes(m.mt) })) : none();
-    var tdDisk = x.disk ? h('td', { class: dim, title: when + '\n' + m.d.map(function (k) { return k.n + ': trống ' + fmtBytes(k.f) + ' / ' + fmtBytes(k.t); }).join('\n') },
+    var tdDisk = x.disk ? h('td', { class: (m && !x.slowFresh) ? 'muted' : '', title: 'Ổ đĩa cập nhật lúc ' + fmtTime(m.tw || m.t) + '\n' + m.d.map(function (k) { return k.n + ': trống ' + fmtBytes(k.f) + ' / ' + fmtBytes(k.t); }).join('\n') },
       h('span', { class: x.resWarn.some(function (w) { return w.indexOf('ổ ' + x.disk.n + ' ') === 0; }) ? 'res-warn' : '', text: x.disk.n + ' trống ' + fmtBytes(x.disk.f) }),
       meter(100 - x.diskFreePct, x.diskFreePct <= 10 ? 'crit' : (x.diskFreePct <= 15 ? 'warn' : '')),
       h('div', { class: 'muted', style: 'font-size:12px', text: x.diskFreePct + '% trống / ' + fmtBytes(x.disk.t) })) : none();
-    var tdUp = (m && x.mxFresh && m.u != null) ? h('td', { title: when, text: fmtDur(m.u * 1000 + (S.data.generatedAt - m.t)) }) : none();
+    var tdUp = (m && x.mxFresh && m.u != null) ? h('td', { title: when, text: fmtDur(m.u * 1000 + (S.data.generatedAt - (m.tf || m.t))) }) : none();
     var sec;
     if (x.secState === 'warn') sec = h('span', { class: 'sec-warn', text: 'Cảnh báo: ' + x.bad.join(', ') });
     else if (x.secState === 'unknown') sec = h('span', { class: 'sec-unk', text: 'Chưa kiểm tra' });
     else if (x.secState === 'ok') sec = h('span', null,
       h('span', { class: 'sec-ok', text: 'Đạt kiểm tra cơ bản' }), x.eol ? h('span', { class: 'sec-unk', text: ' · OS hết hỗ trợ' }) : null,
       h('div', { class: 'secx' }, ['AV ·', 'Tường lửa ·', 'Cập nhật'].map(function (t) { return h('span', { text: t }); })));
+    else if (x.fam === 'linux' && x.fw === 'none') sec = h('span', { class: 'sec-unk', title: 'Không thấy ufw / firewalld / iptables / nftables đang chặn kết nối vào', text: 'Lưu ý: chưa bật tường lửa' });
+    else if (x.fam === 'linux' && x.fw && x.fw !== '?') sec = h('span', { class: 'muted', text: 'Tường lửa: ' + x.fw });
     else sec = h('span', { class: 'muted', text: 'Không áp dụng' });
     var sx2 = m && m.s;
     if (sx2 && x.fam === 'windows') {
@@ -953,6 +963,7 @@ function describeFilters() {
   return out.length ? out.join(' · ') : 'Không lọc (tất cả thiết bị)';
 }
 function secText(x) {
+  if (x.secState === 'na' && x.fam === 'linux' && x.fw && x.fw !== '?') return x.fw === 'none' ? 'Lưu ý: chưa bật tường lửa' : 'Tường lửa: ' + x.fw;
   return x.secState === 'warn' ? 'Cảnh báo: ' + x.bad.join(', ') : (x.secState === 'unknown' ? 'Chưa kiểm tra' : (x.secState === 'ok' ? 'Đạt kiểm tra cơ bản' : 'Không áp dụng'));
 }
 function exportPdf() {
@@ -980,7 +991,7 @@ function exportCsv() {
     row = row.concat([
       fresh && m.c != null ? m.c : '', x.ramPct != null ? x.ramPct : '', x.ramPct != null ? fmtBytes(m.mt - m.mf) : '', x.ramPct != null ? fmtBytes(m.mt) : '',
       x.disk ? x.disk.n : '', x.disk ? fmtBytes(x.disk.f) : '', x.disk ? fmtBytes(x.disk.t) : '', x.diskFreePct != null ? x.diskFreePct : '',
-      fresh && m.u != null ? fmtDur(m.u * 1000 + (now - m.t)) : '', secText(x),
+      fresh && m.u != null ? fmtDur(m.u * 1000 + (now - (m.tf || m.t))) : '', secText(x),
       (sx && x.fam === 'windows' && sx.dm) ? 'Defender ' + (sx.dm === 'Normal' ? (sx.dr === false ? 'tắt' : 'bật') : '(' + sx.dm + ')') : '',
       (sx && x.fam === 'windows' && sx.bl != null) ? (sx.bl === 1 ? 'bật' : (sx.bl === 0 ? 'tắt' : 'không rõ')) : ''
     ]);

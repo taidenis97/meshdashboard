@@ -140,6 +140,12 @@ module.exports.itdashboard = function (parent) {
         }
         return [8 * 60, 17 * 60];
     }
+    // "HH:MM" -> số phút từ 00:00 (giờ địa phương theo utcOffsetMinutes); sai định dạng thì dùng mặc định
+    function parseHM(v, def) {
+        var m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(v == null ? '' : v));
+        if (m && Number(m[1]) < 24 && Number(m[2]) < 60) return Number(m[1]) * 60 + Number(m[2]);
+        return def;
+    }
     function parseDays(v) {
         var out = [];
         if (Array.isArray(v)) v.forEach(function (d) { d = Number(d); if (d === Math.floor(d) && d >= 0 && d <= 6 && out.indexOf(d) < 0) out.push(d); });
@@ -167,6 +173,8 @@ module.exports.itdashboard = function (parent) {
             keepDays: num(c.keepDays != null ? c.keepDays : c.keepdays, 7, 1, 30),
             metricsMinutes: num(c.metricsMinutes != null ? c.metricsMinutes : c.metricsminutes, 10, 0, 1440),
             utcOffsetMinutes: num(c.utcOffsetMinutes, 420, -720, 840),
+            slowAt: parseHM(c.slowAt, 15 * 60),       // nhóm đổi chậm (ổ đĩa, Defender, chờ khởi động lại, tường lửa Linux): mỗi ngày lúc này
+            staticAt: parseHM(c.staticAt, 16 * 60),   // nhóm tĩnh (CPU, card màn hình, màn hình, loại máy, BitLocker): mỗi ngày lúc này
             work: parseWork(c.workHours),
             workDays: parseDays(c.workDays),
             alwaysOnMinutes: num(c.alwaysOnMinutes, 3, 1, 1440),
@@ -214,6 +222,7 @@ module.exports.itdashboard = function (parent) {
     try {
         var rawMx = JSON.parse(fs.readFileSync(mxPath, 'utf8'));
         if (rawMx && rawMx.m && typeof rawMx.m === 'object') mx = rawMx.m;
+        Object.keys(mx).forEach(function (id) { var r = mx[id]; if (r && r.t) { r.tf = r.tf || r.t; r.tw = r.tw || r.t; r.ts = r.ts || r.t; } });
     } catch (e) { /* chưa có file */ }
     var mxTimer = null;
     var mxStat = { sent: 0, received: 0, lastReceived: 0 }; // chỉ để chẩn đoán (đếm từ lúc server khởi động)
@@ -256,15 +265,15 @@ module.exports.itdashboard = function (parent) {
             var mon = { m: clr(x.m, 3).toUpperCase(), n: clr(x.n, 40), s: clr(x.s, 24), y: y || 0, z: (isFinite(z) && z >= 3 && z <= 200) ? Math.round(z * 10) / 10 : 0, t: clr(x.t, 16) };
             if (mon.m || mon.n || mon.s) o.mo.push(mon);
         });
-        // s: trạng thái bảo mật mở rộng (Defender, BitLocker, chờ khởi động lại). Chỉ nhận đúng kiểu và đúng khoảng giá trị
+        // s: trạng thái bảo mật mở rộng (Defender, BitLocker, chờ khởi động lại, tường lửa Linux). Chỉ nhận khóa có mặt, đúng kiểu và đúng khoảng giá trị
         var s = (c.s && typeof c.s === 'object') ? c.s : {};
-        o.s = {
-            dr: typeof s.dr === 'boolean' ? s.dr : null,
-            da: numIn(s.da, 0, 36500),
-            dm: typeof s.dm === 'string' ? (s.dm.replace(/[^\x20-\x7E]/g, '').slice(0, 24) || null) : null,
-            bl: (s.bl === 0 || s.bl === 1 || s.bl === 2) ? s.bl : null,
-            rb: typeof s.rb === 'boolean' ? s.rb : null
-        };
+        o.s = {};
+        if (typeof s.dr === 'boolean') o.s.dr = s.dr;
+        if (numIn(s.da, 0, 36500) != null) o.s.da = numIn(s.da, 0, 36500);
+        if (typeof s.dm === 'string' && s.dm.replace(/[^\x20-\x7E]/g, '').slice(0, 24)) o.s.dm = s.dm.replace(/[^\x20-\x7E]/g, '').slice(0, 24);
+        if (s.bl === 0 || s.bl === 1 || s.bl === 2) o.s.bl = s.bl;
+        if (typeof s.rb === 'boolean') o.s.rb = s.rb;
+        if (['ufw', 'firewalld', 'iptables', 'nftables', 'none', '?'].indexOf(s.fw) >= 0) o.s.fw = s.fw;   // tường lửa Linux
         (Array.isArray(c.d) ? c.d : []).slice(0, 8).forEach(function (x) {
             if (!x || typeof x !== 'object') return;
             var t = numIn(x.t, 1, 1e16), f = numIn(x.f, 0, 1e16), n = String(x.n == null ? '' : x.n).replace(/[^\x20-\x7E]/g, '').slice(0, 40);
@@ -273,39 +282,80 @@ module.exports.itdashboard = function (parent) {
         });
         return o;
     }
+    // Nhóm số liệu: f = đổi liên tục, w = đổi chậm, s = tĩnh. Agent cũ không gửi 'groups' thì coi là đủ cả ba nhóm.
+    function normG(g) { var o = '', k; g = String(g == null ? 'fws' : g); for (k = 0; k < 3; k++) if (g.indexOf('fws'.charAt(k)) >= 0) o += 'fws'.charAt(k); return o || 'fws'; }
+    var GROUP_FIELDS = { f: ['c', 'mt', 'mf', 'u'], w: ['d'], s: ['cn', 'cc', 'ct', 'g', 'mo', 'ft'] };
+    var GROUP_S = { w: ['dr', 'da', 'dm', 'rb', 'fw'], s: ['bl'] };
+    // Chỉ ghi đè các trường thuộc nhóm vừa nhận, giữ nguyên nhóm khác; mỗi nhóm có mốc thời gian riêng (tf / tw / ts)
+    function mergeMetrics(prev, inc, g) {
+        var now = inc.t, o = {}, k, q, key;
+        prev = prev || {};
+        Object.keys(prev).forEach(function (kk) { o[kk] = prev[kk]; });
+        o.s = {}; if (prev.s) Object.keys(prev.s).forEach(function (kk) { o.s[kk] = prev.s[kk]; });
+        for (k = 0; k < g.length; k++) {
+            key = g.charAt(k);
+            GROUP_FIELDS[key] && GROUP_FIELDS[key].forEach(function (f) { o[f] = inc[f]; });
+            GROUP_S[key] && GROUP_S[key].forEach(function (f) { if (inc.s && inc.s[f] !== undefined) o.s[f] = inc.s[f]; else delete o.s[f]; });
+            o['t' + key] = now;
+        }
+        o.t = now;
+        return o;
+    }
     // MeshCentral gọi hàm này khi agent gửi {action:'plugin', plugin:'itdashboard', ...}
     obj.serveraction = function (command, myparent, grandparent) {
         try {
             if (!command || command.pluginaction !== 'metrics') return;
             var id = myparent && myparent.dbNodeKey;            // chỉ nhận từ kết nối agent, danh tính lấy từ kết nối chứ không từ nội dung gói tin
             if (typeof id !== 'string' || id.indexOf('node/') !== 0) return;
-            mx[id] = cleanMetrics(command);
+            mx[id] = mergeMetrics(mx[id], cleanMetrics(command), normG(command.groups));
             mxStat.received++; mxStat.lastReceived = Date.now();
             saveMxSoon();
         } catch (e) { }
     };
-    function requestMetrics(agent) {
-        try { if (agent && typeof agent.send === 'function') { agent.send(JSON.stringify({ action: 'plugin', plugin: 'itdashboard', pluginaction: 'collect' })); mxStat.sent++; } } catch (e) { }
+    // ask[id] = { f, w, s }: lần cuối server xin từng nhóm (để không xin dồn dập khi agent chưa trả lời)
+    var ask = {};
+    function requestMetrics(agent, id, groups) {
+        try {
+            if (!agent || typeof agent.send !== 'function') return;
+            agent.send(JSON.stringify({ action: 'plugin', plugin: 'itdashboard', pluginaction: 'collect', groups: groups }));
+            mxStat.sent++;
+            if (id) { var a = ask[id] || (ask[id] = {}), now = Date.now(), k; for (k = 0; k < groups.length; k++) a[groups.charAt(k)] = now; }
+        } catch (e) { }
     }
-    // Agent vừa kết nối xong thì xin số liệu sau ít giây
+    // Mốc gần nhất (UTC ms) đã qua của giờ hh:mm theo múi giờ utcOffsetMinutes
+    function lastBoundary(now, hm, off) {
+        var local = now + off * 60000, day = Math.floor(local / 86400000) * 86400000, b = day + hm * 60000;
+        if (b > local) b -= 86400000;
+        return b - off * 60000;
+    }
+    // Agent vừa kết nối xong thì xin đủ cả ba nhóm sau ít giây
     obj.hook_agentCoreIsStable = function (myparent, gp) {
         try {
             if (getCfg().metricsMinutes <= 0) return;
-            var t = setTimeout(function () { requestMetrics(myparent); }, 15000);
+            var id = myparent && myparent.dbNodeKey;
+            var t = setTimeout(function () { requestMetrics(myparent, id, 'fws'); }, 15000);
             if (t.unref) t.unref();
         } catch (e) { }
     };
     var collectorStarted = false;
+    // Mỗi phút xét từng agent đang online: nhóm f xin mỗi metricsMinutes phút; nhóm w / s xin khi chưa có số liệu kể từ mốc
+    // slowAt / staticAt gần nhất (kể cả máy bật sau giờ đó); chưa trả lời thì thử lại sau 5 phút.
     function startCollector() {
         if (collectorStarted) return; collectorStarted = true;
-        var mins = getCfg().metricsMinutes;
-        if (mins <= 0) return;
+        if (getCfg().metricsMinutes <= 0) return;
         var iv = setInterval(function () {
             try {
-                var wsa = (obj.meshServer.webserver && obj.meshServer.webserver.wsagents) || {};
-                Object.keys(wsa).forEach(function (id) { requestMetrics(wsa[id]); });
+                var cfg = getCfg(), now = Date.now(), wsa = (obj.meshServer.webserver && obj.meshServer.webserver.wsagents) || {};
+                var bw = lastBoundary(now, cfg.slowAt, cfg.utcOffsetMinutes), bs = lastBoundary(now, cfg.staticAt, cfg.utcOffsetMinutes);
+                Object.keys(wsa).forEach(function (id) {
+                    var m = mx[id] || {}, a = ask[id] || (ask[id] = {}), g = '';
+                    if (cfg.metricsMinutes > 0 && now - (a.f || 0) >= cfg.metricsMinutes * 60000) g += 'f';
+                    if ((m.tw || 0) < bw && now - (a.w || 0) >= 300000) g += 'w';
+                    if ((m.ts || 0) < bs && now - (a.s || 0) >= 300000) g += 's';
+                    if (g) requestMetrics(wsa[id], id, g);
+                });
             } catch (e) { }
-        }, mins * 60000);
+        }, 60000);
         if (iv.unref) iv.unref();
     }
 
@@ -604,7 +654,7 @@ module.exports.itdashboard = function (parent) {
         });
         devices.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
         return {
-            generatedAt: now, offlineDays: cfg.offlineDays, sampleMinutes: cfg.sampleMinutes, metricsMinutes: cfg.metricsMinutes,
+            generatedAt: now, offlineDays: cfg.offlineDays, sampleMinutes: cfg.sampleMinutes, metricsMinutes: cfg.metricsMinutes, slowAt: cfg.slowAt, staticAt: cfg.staticAt, utcOffsetMinutes: cfg.utcOffsetMinutes,
             isAdmin: full, groups: groups, devices: devices,
             history: full ? state.hist.map(function (p) { return [p[0], p[1], p[2]]; }) : userHistory(visIdx),
             starts: state.starts,

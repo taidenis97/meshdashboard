@@ -49,27 +49,58 @@ function cleanGpuList(arr) {
     return out;
 }
 
+// ---------- Nhóm số liệu ----------
+// Server xin theo nhóm (trường "groups" của lệnh collect), agent chỉ đọc và gửi nhóm được xin:
+//   f = đổi liên tục (CPU %, RAM, uptime)
+//   w = đổi chậm (ổ đĩa, Defender, chờ khởi động lại; Linux: tường lửa)
+//   s = tĩnh (tên CPU, card màn hình, màn hình, loại máy, BitLocker)
+function normGroups(g) {
+    var out = '', k, src = String(g == null ? 'fws' : g);
+    var all = 'fws';
+    for (k = 0; k < all.length; k++) if (src.indexOf(all.charAt(k)) >= 0) out += all.charAt(k);
+    return out || 'fws';
+}
+
 // ---------- Linux ----------
-var LINUX_LINES = [
-    "echo K $(grep -m1 -E '^(model name|Hardware|Model)' /proc/cpuinfo | cut -d: -f2)",   // tên CPU
-    'echo T $(nproc 2>/dev/null)',                                                         // số luồng
-    'echo C1 $(head -n1 /proc/stat)',
-    'sleep 1',
-    'echo C2 $(head -n1 /proc/stat)',
-    "echo M $(grep -E '^(MemTotal|MemAvailable):' /proc/meminfo | tr -s ' ' | tr '\\n' ' ')",
-    "echo U $(cut -d' ' -f1 /proc/uptime)",
-    'if [ -f /var/run/reboot-required ]; then echo R 1; else echo R 0; fi',
-    "df -P -B1 2>/dev/null | grep '^/dev/' | grep -v '^/dev/loop' | sed 's/^/D /'",
-    "if command -v lspci >/dev/null 2>&1; then lspci -mm 2>/dev/null | awk -F'\"' '/\"(VGA|3D|Display)[^\"]*\"/{print \"G \" $4 \" \" $6}'; else for u in /sys/class/drm/card[0-9]/device/uevent; do [ -r \"$u\" ] && grep -E '^(PCI_ID|DRIVER)=' \"$u\" | tr '\\n' ' ' | sed 's/^/G /;s/$/\\n/'; done; fi",
-    "if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | sed 's/^/N /'; fi",
-    'for f in /sys/class/drm/card[0-9]/device/mem_info_vram_total; do [ -r "$f" ] && echo "V $(cat "$f")"; done; true',
-    // E <cổng> <128 byte đầu của EDID dạng hex>. Lưu ý: tệp edid trong sysfs luôn báo kích thước 0 nên không dùng [ -s ]; cổng không cắm màn hình thì đọc ra rỗng
-    "echo H $(cat /sys/class/dmi/id/chassis_type 2>/dev/null)",                            // loại khung máy (SMBIOS)
-    "echo B $(ls -d /sys/class/power_supply/BAT* 2>/dev/null | wc -l)",                    // số pin
-    "echo W $(cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name 2>/dev/null | tr '\\n' ' ')",  // hãng + model (nhận diện máy ảo)
-    "echo Y $(grep -c -m1 '^flags.*hypervisor' /proc/cpuinfo 2>/dev/null)",                 // cờ hypervisor
-    "for e in /sys/class/drm/card[0-9]*-*/edid; do [ -r \"$e\" ] || continue; h=$(head -c 128 \"$e\" 2>/dev/null | od -An -v -tx1 | tr -d ' \\n'); [ -n \"$h\" ] && echo \"E $(basename $(dirname \"$e\")) $h\"; done; true"
-];
+var LINUX_PARTS = {
+    f: [
+        'echo C1 $(head -n1 /proc/stat)',
+        'sleep 1',
+        'echo C2 $(head -n1 /proc/stat)',
+        "echo M $(grep -E '^(MemTotal|MemAvailable):' /proc/meminfo | tr -s ' ' | tr '\\n' ' ')",
+        "echo U $(cut -d' ' -f1 /proc/uptime)"
+    ],
+    w: [
+        'if [ -f /var/run/reboot-required ]; then echo R 1; else echo R 0; fi',
+        "df -P -B1 2>/dev/null | grep '^/dev/' | grep -v '^/dev/loop' | sed 's/^/D /'",
+        // Tường lửa: F ufw | firewalld | iptables | nftables | none | ?  (? = agent không chạy bằng root nên không đọc được)
+        // iptables / nftables chỉ tính là bật khi chain INPUT có chính sách hoặc luật DROP/REJECT (luật ACCEPT-only, fail2ban, docker không tính).
+        "fw=none; if [ \"$(id -u)\" != 0 ]; then fw='?'; " +
+            "elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi '^Status: active'; then fw=ufw; " +
+            "elif command -v firewall-cmd >/dev/null 2>&1 && [ \"$(firewall-cmd --state 2>/dev/null)\" = running ]; then fw=firewalld; " +
+            "elif command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | grep -Eq '^-P INPUT (DROP|REJECT)|^-A INPUT .*-j (DROP|REJECT)'; then fw=iptables; " +
+            "elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | awk '/^[[:space:]]*chain /{c=0} /hook input/{c=1} c && /(drop|reject)/{f=1} END{exit !f}'; then fw=nftables; fi; echo F \"$fw\""
+    ],
+    s: [
+        "echo K $(grep -m1 -E '^(model name|Hardware|Model)' /proc/cpuinfo | cut -d: -f2)",   // tên CPU
+        'echo T $(nproc 2>/dev/null)',                                                         // số luồng
+        "if command -v lspci >/dev/null 2>&1; then lspci -mm 2>/dev/null | awk -F'\"' '/\"(VGA|3D|Display)[^\"]*\"/{print \"G \" $4 \" \" $6}'; else for u in /sys/class/drm/card[0-9]/device/uevent; do [ -r \"$u\" ] && grep -E '^(PCI_ID|DRIVER)=' \"$u\" | tr '\\n' ' ' | sed 's/^/G /;s/$/\\n/'; done; fi",
+        "if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | sed 's/^/N /'; fi",
+        'for f in /sys/class/drm/card[0-9]/device/mem_info_vram_total; do [ -r "$f" ] && echo "V $(cat "$f")"; done; true',
+        "echo H $(cat /sys/class/dmi/id/chassis_type 2>/dev/null)",                            // loại khung máy (SMBIOS)
+        "echo B $(ls -d /sys/class/power_supply/BAT* 2>/dev/null | wc -l)",                    // số pin
+        "echo W $(cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name 2>/dev/null | tr '\\n' ' ')",  // hãng + model (nhận diện máy ảo)
+        "echo Y $(grep -c -m1 '^flags.*hypervisor' /proc/cpuinfo 2>/dev/null)",                 // cờ hypervisor
+        // E <cổng> <128 byte đầu của EDID dạng hex>. Lưu ý: tệp edid trong sysfs luôn báo kích thước 0 nên không dùng [ -s ]; cổng không cắm màn hình thì đọc ra rỗng
+        "for e in /sys/class/drm/card[0-9]*-*/edid; do [ -r \"$e\" ] || continue; h=$(head -c 128 \"$e\" 2>/dev/null | od -An -v -tx1 | tr -d ' \\n'); [ -n \"$h\" ] && echo \"E $(basename $(dirname \"$e\")) $h\"; done; true"
+    ]
+};
+
+function linuxLines(groups) {
+    var g = normGroups(groups), out = [], k;
+    for (k = 0; k < g.length; k++) out = out.concat(LINUX_PARTS[g.charAt(k)]);
+    return out;
+}
 
 // Giải mã EDID (hex) -> { m: mã hãng 3 chữ, n: tên model, s: số serial, y: năm sản xuất, z: kích thước chéo (inch) }
 function parseEdid(hex) {
@@ -136,8 +167,10 @@ function cpuTimes(line) {
     return { total: total, idle: (n[3] || 0) + (n[4] || 0) }; // idle + iowait
 }
 
-function parseLinux(text) {
-    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [], mo: [], ft: '', cn: '', cc: 0, ct: 0 }, ch = [], bt = 0, vmTxt = '', hyp = 0, c1 = null, c2 = null, seen = {}, gpuRaw = [], nv = [], vr = [];
+
+function parseLinux(text, groups) {
+    var g = normGroups(groups);
+    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [], mo: [], ft: '', cn: '', cc: 0, ct: 0, rb: null, fw: '' }, ch = [], bt = 0, vmTxt = '', hyp = 0, c1 = null, c2 = null, seen = {}, gpuRaw = [], nv = [], vr = [];
     var lines = String(text).split('\n'), i, l, m;
     for (i = 0; i < lines.length; i++) {
         l = lines[i].replace(/\r/g, '').trim();
@@ -153,7 +186,10 @@ function parseLinux(text) {
         } else if (l.indexOf('U ') === 0) {
             res.u = Math.floor(parseFloat(l.substring(2)) || 0);
         } else if (l.indexOf('R ') === 0) {
-            res.s = { rb: l.substring(2).trim() === '1' };   // Debian/Ubuntu/Mint: có tệp reboot-required
+            res.rb = l.substring(2).trim() === '1';       // Debian/Ubuntu/Mint: có tệp reboot-required
+        } else if (l.indexOf('F ') === 0) {
+            m = /^F\s+(ufw|firewalld|iptables|nftables|none|\?)\s*$/.exec(l);
+            if (m) res.fw = m[1];
         } else if (l.indexOf('D ') === 0) {
             var f = l.split(/\s+/);               // D <dev> <blocks> <used> <avail> <cap%> <mount...>
             if (f.length < 7) continue;
@@ -197,67 +233,102 @@ function parseLinux(text) {
     }
     res.g = cleanGpuList(gpuRaw);
     res.ft = classifyType(ch, bt, hyp > 0 || /Virtual|VMware|KVM|QEMU|Xen|Bochs|Parallels|innotek|Red Hat/i.test(vmTxt), 0);
-    return res;
+    // Chỉ trả đúng các nhóm được xin
+    var out = { groups: g };
+    if (g.indexOf('f') >= 0) { out.c = res.c; out.mt = res.mt; out.mf = res.mf; out.u = res.u; }
+    if (g.indexOf('w') >= 0) { out.d = res.d; out.s = { rb: res.rb === true }; if (res.fw) out.s.fw = res.fw; }
+    if (g.indexOf('s') >= 0) { out.cn = res.cn; out.cc = res.cc; out.ct = res.ct; out.g = res.g; out.mo = res.mo; out.ft = res.ft; }
+    return out;
 }
 
 // ---------- Windows (PowerShell, đọc từ stdin, một dòng duy nhất) ----------
-var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
-    "$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;" +
-    "$d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
-    // g: tên card màn hình kèm VRAM. WMI AdapterRAM chỉ có 32 bit (tối đa 4 GB) nên ưu tiên giá trị 64 bit trong registry của driver
-    // (HardwareInformation.qwMemorySize), dùng AdapterRAM làm dự phòng khi nhỏ hơn 4 GB.
-    "$vr=@{};try{Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue|ForEach-Object{$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;$q=$p.'HardwareInformation.qwMemorySize';if($q -is [byte[]]){$q=[BitConverter]::ToInt64(([byte[]]($q+(,0*8)))[0..7],0)};if($p.DriverDesc -and $q){$vr[[string]$p.DriverDesc]=[int64]$q}}}catch{};" +
-    "$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n -and $n -notmatch 'Remote Display'){$v=[int64]$vr[$n];if($v -le 0){$a=[int64]$_.AdapterRAM;if($a -gt 0 -and $a -lt 4290000000){$v=$a}};if($v -gt 0){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
-    // Chỉ hỏi Defender khi dịch vụ WinDefend đang chạy (tắt / dùng AV khác thì Get-MpComputerStatus lỗi hoặc chậm, làm cả lượt thu thập quá hạn)
-    // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
-    "$s=@{};try{if((Get-Service WinDefend -ErrorAction Stop).Status -eq 'Running'){$m=Get-MpComputerStatus -ErrorAction Stop;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}}catch{};" +
-    // bl: BitLocker ổ C: (0 = chưa bảo vệ, 1 = đang bảo vệ, 2 = không rõ). Không có trên Windows Home
-    "try{$v=Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='C:'\";if($v){$s.bl=[int]$v.ProtectionStatus}}catch{};" +
-    // rb: đang chờ khởi động lại để hoàn tất cập nhật
-    "$s.rb=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending')-or(Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'));" +
-    // mo: màn hình đang kết nối (WmiMonitorID: hãng / model / serial / năm SX; BasicDisplayParams: kích thước cm; ConnectionParams: cổng kết nối).
-    // Chạy dưới tài khoản SYSTEM của agent vẫn đọc được. Máy ảo / máy không có màn hình thì danh sách rỗng.
-    "$mo=@();try{$f={param($a) -join @($a|Where-Object{$_ -ne 0}|ForEach-Object{[char]$_})};" +
-    "$bp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue|ForEach-Object{$bp[[string]$_.InstanceName]=$_};" +
-    "$cp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue|ForEach-Object{$cp[[string]$_.InstanceName]=$_};" +
-    "$mo=@(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue|Where-Object{$_.Active}|ForEach-Object{$k=[string]$_.InstanceName;$w=0;$h=0;if($bp[$k]){$w=[int]$bp[$k].MaxHorizontalImageSize;$h=[int]$bp[$k].MaxVerticalImageSize};$z=0;if($w -gt 0 -and $h -gt 0){$z=[math]::Round([math]::Sqrt($w*$w+$h*$h)/2.54,1)};$t=-1;if($cp[$k]){$t=[int64]$cp[$k].VideoOutputTechnology};@{m=(& $f $_.ManufacturerName);n=(& $f $_.UserFriendlyName);s=(& $f $_.SerialNumberID);y=[int]$_.YearOfManufacture;z=$z;t=$t}})}catch{};" +
-    // ch: chassis type (SMBIOS), bt: số pin, vm: máy ảo, pt: PCSystemType (2 = Mobile) -> phân loại Desktop/Laptop ở classifyType
-    "$ch=@();$bt=0;$vm=$false;$pt=0;try{$cs=Get-CimInstance Win32_ComputerSystem;$pt=[int]$cs.PCSystemType;$vm=[bool](([string]$cs.Manufacturer+' '+[string]$cs.Model) -match 'Virtual|VMware|KVM|QEMU|Xen|Bochs|Parallels|innotek|Red Hat')}catch{};" +
-    "try{$ch=@((Get-CimInstance Win32_SystemEnclosure).ChassisTypes|ForEach-Object{[int]$_})}catch{};try{$bt=@(Get-CimInstance Win32_Battery).Count}catch{};" +
-    // cn: tên CPU, cc: số nhân vật lý, ct: số luồng (cộng dồn nếu máy có nhiều CPU)
-    "$p=@(Get-CimInstance Win32_Processor);$cn=[string]$p[0].Name;$cc=($p|Measure-Object NumberOfCores -Sum).Sum;$ct=($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;" +
-    "@{c=[int]$c;mo=$mo;ch=$ch;bt=[int]$bt;vm=$vm;pt=$pt;cn=$cn;cc=[int]$cc;ct=[int]$ct;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;" +
-    "u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d;g=$g;s=$s}|ConvertTo-Json -Compress -Depth 4";
+// $r = kết quả, $s = trạng thái bảo mật. Mỗi nhóm chỉ ghi các trường của nhóm đó.
+var WIN_PARTS = {
+    f: "$o=Get-CimInstance Win32_OperatingSystem;" +
+       "$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;" +
+       "$r.c=[int]$c;$r.mt=[int64]$o.TotalVisibleMemorySize*1024;$r.mf=[int64]$o.FreePhysicalMemory*1024;" +
+       "$r.u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;",
+    w: "$r.d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
+       // Chỉ hỏi Defender khi dịch vụ WinDefend đang chạy (tắt / dùng AV khác thì Get-MpComputerStatus lỗi hoặc chậm, làm cả lượt thu thập quá hạn)
+       // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
+       "try{if((Get-Service WinDefend -ErrorAction Stop).Status -eq 'Running'){$m=Get-MpComputerStatus -ErrorAction Stop;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}}catch{};" +
+       // rb: đang chờ khởi động lại để hoàn tất cập nhật
+       "$s.rb=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending')-or(Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'));",
+    s: // g: tên card màn hình kèm VRAM. WMI AdapterRAM chỉ có 32 bit (tối đa 4 GB) nên ưu tiên giá trị 64 bit trong registry của driver
+       // (HardwareInformation.qwMemorySize), dùng AdapterRAM làm dự phòng khi nhỏ hơn 4 GB.
+       "$vr=@{};try{Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue|ForEach-Object{$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;$q=$p.'HardwareInformation.qwMemorySize';if($q -is [byte[]]){$q=[BitConverter]::ToInt64(([byte[]]($q+(,0*8)))[0..7],0)};if($p.DriverDesc -and $q){$vr[[string]$p.DriverDesc]=[int64]$q}}}catch{};" +
+       "$r.g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n -and $n -notmatch 'Remote Display'){$v=[int64]$vr[$n];if($v -le 0){$a=[int64]$_.AdapterRAM;if($a -gt 0 -and $a -lt 4290000000){$v=$a}};if($v -gt 0){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});" +
+       // bl: BitLocker ổ C: (0 = chưa bảo vệ, 1 = đang bảo vệ, 2 = không rõ). Không có trên Windows Home
+       "try{$v=Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='C:'\";if($v){$s.bl=[int]$v.ProtectionStatus}}catch{};" +
+       // mo: màn hình đang kết nối (WmiMonitorID: hãng / model / serial / năm SX; BasicDisplayParams: kích thước cm; ConnectionParams: cổng kết nối).
+       // Chạy dưới tài khoản SYSTEM của agent vẫn đọc được. Máy ảo / máy không có màn hình thì danh sách rỗng.
+       "$mo=@();try{$f={param($a) -join @($a|Where-Object{$_ -ne 0}|ForEach-Object{[char]$_})};" +
+       "$bp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue|ForEach-Object{$bp[[string]$_.InstanceName]=$_};" +
+       "$cp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue|ForEach-Object{$cp[[string]$_.InstanceName]=$_};" +
+       "$mo=@(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue|Where-Object{$_.Active}|ForEach-Object{$k=[string]$_.InstanceName;$w=0;$h=0;if($bp[$k]){$w=[int]$bp[$k].MaxHorizontalImageSize;$h=[int]$bp[$k].MaxVerticalImageSize};$z=0;if($w -gt 0 -and $h -gt 0){$z=[math]::Round([math]::Sqrt($w*$w+$h*$h)/2.54,1)};$t=-1;if($cp[$k]){$t=[int64]$cp[$k].VideoOutputTechnology};@{m=(& $f $_.ManufacturerName);n=(& $f $_.UserFriendlyName);s=(& $f $_.SerialNumberID);y=[int]$_.YearOfManufacture;z=$z;t=$t}})}catch{};$r.mo=$mo;" +
+       // ch: chassis type (SMBIOS), bt: số pin, vm: máy ảo, pt: PCSystemType (2 = Mobile) -> phân loại Desktop/Laptop ở classifyType
+       "$ch=@();$bt=0;$vm=$false;$pt=0;try{$cs=Get-CimInstance Win32_ComputerSystem;$pt=[int]$cs.PCSystemType;$vm=[bool](([string]$cs.Manufacturer+' '+[string]$cs.Model) -match 'Virtual|VMware|KVM|QEMU|Xen|Bochs|Parallels|innotek|Red Hat')}catch{};" +
+       "try{$ch=@((Get-CimInstance Win32_SystemEnclosure).ChassisTypes|ForEach-Object{[int]$_})}catch{};try{$bt=@(Get-CimInstance Win32_Battery).Count}catch{};" +
+       "$r.ch=$ch;$r.bt=[int]$bt;$r.vm=$vm;$r.pt=$pt;" +
+       // cn: tên CPU, cc: số nhân vật lý, ct: số luồng (cộng dồn nếu máy có nhiều CPU)
+       "$p=@(Get-CimInstance Win32_Processor);$r.cn=[string]$p[0].Name;$r.cc=[int]($p|Measure-Object NumberOfCores -Sum).Sum;$r.ct=[int]($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;"
+};
 
-function parseWindows(text) {
+function winScript(groups) {
+    var g = normGroups(groups), out = '$r=@{};$s=@{};', k;
+    for (k = 0; k < g.length; k++) out += WIN_PARTS[g.charAt(k)];
+    return out + 'if($s.Count -gt 0){$r.s=$s};$r|ConvertTo-Json -Compress -Depth 4';
+}
+
+function parseWindows(text, groups) {
+    var g = normGroups(groups);
     var s = String(text), a = s.indexOf('{'), b = s.lastIndexOf('}');
     if (a < 0 || b <= a) return null;
-    var j = JSON.parse(s.substring(a, b + 1));
-    var d = j.d == null ? [] : (Array.isArray(j.d) ? j.d : [j.d]);
-    var g = j.g == null ? [] : (Array.isArray(j.g) ? j.g : [j.g]);
-    var mo = j.mo == null ? [] : (Array.isArray(j.mo) ? j.mo : [j.mo]), mon = [], q;
-    for (q = 0; q < mo.length && mon.length < 8; q++) {
-        if (!mo[q] || typeof mo[q] !== 'object') continue;
-        mon.push({ m: String(mo[q].m || '').slice(0, 3), n: String(mo[q].n || '').trim().slice(0, 40), s: String(mo[q].s || '').trim().slice(0, 24),
-                   y: Number(mo[q].y) || 0, z: Number(mo[q].z) || 0, t: connWin(mo[q].t) });
+    var j = JSON.parse(s.substring(a, b + 1)), sx = (j.s && typeof j.s === 'object') ? j.s : {}, out = { groups: g }, k;
+    function arr(v) { return v == null ? [] : (Array.isArray(v) ? v : [v]); }
+    function pickS(keys) { var o = {}, q; for (q = 0; q < keys.length; q++) if (sx[keys[q]] != null) o[keys[q]] = sx[keys[q]]; return o; }
+    if (g.indexOf('f') >= 0) {
+        out.c = Number(j.c); out.mt = Number(j.mt) || 0; out.mf = Number(j.mf) || 0; out.u = Number(j.u) || 0;
     }
-    var chs = j.ch == null ? [] : (Array.isArray(j.ch) ? j.ch : [j.ch]);
-    return { c: Number(j.c), mo: mon, ft: classifyType(chs, j.bt, j.vm === true, j.pt), cn: String(j.cn == null ? '' : j.cn).replace(/\s+/g, ' ').trim().slice(0, 80), cc: Number(j.cc) || 0, ct: Number(j.ct) || 0, mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), g: cleanGpuList(g), s: (j.s && typeof j.s === 'object') ? j.s : {} };
+    if (g.indexOf('w') >= 0) {
+        out.d = arr(j.d).slice(0, 8);
+        out.s = pickS(['dr', 'da', 'dm', 'rb']);
+    }
+    if (g.indexOf('s') >= 0) {
+        var mo = arr(j.mo), mon = [], q;
+        for (q = 0; q < mo.length && mon.length < 8; q++) {
+            if (!mo[q] || typeof mo[q] !== 'object') continue;
+            mon.push({ m: String(mo[q].m || '').slice(0, 3), n: String(mo[q].n || '').trim().slice(0, 40), s: String(mo[q].s || '').trim().slice(0, 24),
+                       y: Number(mo[q].y) || 0, z: Number(mo[q].z) || 0, t: connWin(mo[q].t) });
+        }
+        out.mo = mon;
+        out.ft = classifyType(arr(j.ch), j.bt, j.vm === true, j.pt);
+        out.cn = String(j.cn == null ? '' : j.cn).replace(/\s+/g, ' ').trim().slice(0, 80);
+        out.cc = Number(j.cc) || 0; out.ct = Number(j.ct) || 0;
+        out.g = cleanGpuList(arr(j.g));
+        k = pickS(['bl']);
+        if (k.bl != null) { out.s = out.s || {}; out.s.bl = k.bl; }
+    }
+    return out;
 }
 
 // ---------- Điều phối ----------
-function collect(parent) {
-    if (running) return;
+var pending = '';          // nhóm xin thêm trong lúc đang chạy một lượt, sẽ chạy ngay sau khi lượt hiện tại xong
+function collect(parent, groups) {
+    var g = normGroups(groups);
+    if (running) { pending = normGroups(pending + g); return; }
     running = true;
     var mesh = getMesh(parent), guard = null;
     function finish(data) {
         try { if (guard) clearTimeout(guard); } catch (e) { }
         running = false;
-        if (!data || !mesh) return;
-        try {
-            data.action = 'plugin'; data.plugin = PLUGIN; data.pluginaction = 'metrics';
-            mesh.SendCommand(data);
-        } catch (e) { }
+        if (data && mesh) {
+            try {
+                data.action = 'plugin'; data.plugin = PLUGIN; data.pluginaction = 'metrics';
+                mesh.SendCommand(data);
+            } catch (e) { }
+        }
+        if (pending) { var nx = pending; pending = ''; try { collect(parent, nx); } catch (e) { } }
     }
     guard = setTimeout(function () { running = false; }, 60000); // chống kẹt cờ nếu tiến trình con treo
     try {
@@ -265,11 +336,11 @@ function collect(parent) {
         if (plat === 'win32') {
             var root = (process.env && process.env['windir']) || 'C:\\Windows';
             exec(root + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
-                ['powershell', '-NoProfile', '-NonInteractive', '-NoLogo', '-Command', '-'], [WIN_SCRIPT], 45000,
-                function (out) { var r = null; try { r = out ? parseWindows(out) : null; } catch (e) { } finish(r); });
+                ['powershell', '-NoProfile', '-NonInteractive', '-NoLogo', '-Command', '-'], [winScript(g)], 45000,
+                function (out) { var r = null; try { r = out ? parseWindows(out, g) : null; } catch (e) { } finish(r); });
         } else if (plat === 'linux') {
-            exec('/bin/sh', ['sh'], LINUX_LINES, 20000,
-                function (out) { var r = null; try { r = out ? parseLinux(out) : null; } catch (e) { } finish(r); });
+            exec('/bin/sh', ['sh'], linuxLines(g), 20000,
+                function (out) { var r = null; try { r = out ? parseLinux(out, g) : null; } catch (e) { } finish(r); });
         } else { finish(null); } // macOS và hệ khác: chưa hỗ trợ
     } catch (e) { finish(null); }
 }
@@ -277,8 +348,9 @@ function collect(parent) {
 function consoleaction(args, rights, sessionid, parent) {
     try {
         var act = args && (args.pluginaction || (args._ && args._[1]));
-        if (act === 'collect') collect(parent);
+        // args.groups do server gửi (f/w/s); gõ tay "plugin itdashboard collect" thì lấy đủ cả ba nhóm
+        if (act === 'collect') collect(parent, args && args.groups);
     } catch (e) { }
 }
 
-module.exports = { consoleaction: consoleaction, _t: { classifyType: classifyType, parseEdid: parseEdid, parseLinux: parseLinux, parseWindows: parseWindows, LINUX_LINES: LINUX_LINES, WIN_SCRIPT: WIN_SCRIPT, collect: collect } };
+module.exports = { consoleaction: consoleaction, _t: { normGroups: normGroups, classifyType: classifyType, parseEdid: parseEdid, parseLinux: parseLinux, parseWindows: parseWindows, linuxLines: linuxLines, winScript: winScript, LINUX_PARTS: LINUX_PARTS, WIN_PARTS: WIN_PARTS, collect: collect } };
