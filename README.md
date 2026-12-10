@@ -40,6 +40,9 @@ Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCe
 ## Card màn hình (GPU)
 Module trên agent đọc tên card màn hình và VRAM: Windows lấy tên từ `Win32_VideoController` và VRAM 64 bit từ registry của driver (WMI `AdapterRAM` chỉ tối đa 4 GB nên chỉ dùng làm dự phòng); Linux lấy tên từ `lspci`, VRAM từ `nvidia-smi` (NVIDIA) hoặc sysfs (AMD, khi máy chỉ có một card AMD). Card Intel dùng bộ nhớ chia sẻ nên VRAM chỉ mang tính tham khảo. Cột "Card màn hình" tìm kiếm và sắp xếp được. Dữ liệu đi từ agent về server (`itdashboard.js`, trường `g`) rồi mới tới giao diện, nên cần cập nhật **cả** server lẫn `modules_meshcore/itdashboard.js` và restart MeshCentral.
 
+## Loại máy (Desktop / Laptop)
+Module agent xác định loại máy và hiện ngay dưới trạng thái trong bảng thiết bị (Laptop, Desktop hoặc Máy ảo; không xác định được thì để trống). Windows đọc `Win32_SystemEnclosure` (ChassisTypes theo SMBIOS), `Win32_ComputerSystem` (PCSystemType, hãng/model để nhận máy ảo) và `Win32_Battery`; Linux đọc `/sys/class/dmi/id/chassis_type`, `/sys/class/power_supply/BAT*` và cờ hypervisor. Khi khung máy khai báo "Khác / Không rõ" thì có pin được tính là Laptop. Một số máy khai báo sai chassis trong BIOS nên có thể sai lệch. Ô tìm kiếm tìm được theo "laptop", "desktop", "máy ảo"; CSV có thêm cột "Loại máy". Cần cập nhật **cả** server và `modules_meshcore/itdashboard.js`, rồi restart MeshCentral.
+
 ## Bảng danh sách thiết bị
 Chọn số dòng mỗi trang (10, 20, 50, 100 hoặc Tất cả) ở dưới bảng; lựa chọn được nhớ theo trình duyệt. Khi in PDF luôn in tất cả các dòng đang lọc.
 Bảng luôn vừa chiều ngang, không có thanh cuộn ngang. Màn hình hẹp (dưới 1280 / 1160 / 1060 / 820 px) tự ẩn bớt cột phụ (Uptime, rồi Card màn hình, rồi Hệ điều hành và CPU, rồi Nhóm, IP và Ổ hệ thống). Khi in PDF các cột đều hiện đủ; hàng KPI luôn in ở dạng đầy đủ (không in dạng thu gọn) và bảng thiết bị nối tiếp ngay sau khối trước (không ép sang trang mới, tránh trang trống).

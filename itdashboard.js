@@ -247,6 +247,7 @@ module.exports.itdashboard = function (parent) {
             if (n && o.g.indexOf(n) < 0) o.g.push(n);
         });
         // mo: màn hình đang kết nối (tối đa 8). m: mã hãng 3 chữ, n: model, s: serial, y: năm SX, z: kích thước chéo (inch), t: loại cổng
+        o.ft = (c.ft === 'laptop' || c.ft === 'desktop' || c.ft === 'vm') ? c.ft : '';   // loại máy
         o.mo = [];
         var clr = function (v, n) { return String(v == null ? '' : v).replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim().slice(0, n); };
         (Array.isArray(c.mo) ? c.mo : []).slice(0, 8).forEach(function (x) {

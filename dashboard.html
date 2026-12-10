@@ -73,16 +73,16 @@ button:hover{background:var(--soft)}
 
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:-4px 0 6px;color:var(--ink2);font-size:13px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
-.grp{display:grid;grid-template-columns:190px 1fr;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.grp{display:grid;grid-template-columns:170px 84px 1fr;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
 .grp .gn{font-weight:600;overflow-wrap:anywhere}
-.grp .gc{margin-left:8px;font-weight:400;color:var(--ink2);white-space:nowrap}
+.grp .gc{font-weight:400;font-variant-numeric:tabular-nums;color:var(--ink2);white-space:nowrap}
 .cells{display:flex;flex-wrap:wrap;gap:4px}
 .cell{display:block;width:15px;height:15px;border-radius:3px;background:var(--c)}
 .cell.on{--c:var(--on)} .cell.off{--c:var(--off)}
 .cell.offlong{--c:var(--lost);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.6) 0 2px,transparent 2px 5px)}
 .cell.none{background:transparent;box-shadow:inset 0 0 0 2px var(--none)}
 .cell:hover{transform:scale(1.35)}
-@media (max-width:640px){.grp{grid-template-columns:1fr}}
+@media (max-width:640px){.grp{grid-template-columns:1fr auto}.grp .cells{grid-column:1/-1}}
 
 .tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
 .tabs button{border-radius:6px}
@@ -435,6 +435,7 @@ function prep() {
   S.devs.forEach(function (x) {
     var m = x.mx; x.bl = (m && m.s && m.s.bl != null) ? m.s.bl : null; x.mxFresh = false; x.ramPct = null; x.disk = null; x.diskFreePct = null; x.resWarn = []; x.resCrit = false;
     x.gpus = (m && Array.isArray(m.g)) ? m.g : [];
+    x.ftype = (m && FTYPE[m.ft]) ? FTYPE[m.ft] : '';   // Laptop / Desktop / Máy ảo
     x.mons = (m && Array.isArray(m.mo)) ? m.mo : [];
     if (!m) return;
     x.mxFresh = x.cls === 'on' && (d.generatedAt - m.t) < staleMs;
@@ -554,7 +555,8 @@ function renderFleet() {
       return h('a', { class: 'cell ' + x.vc, href: link(x), target: '_blank', rel: 'noopener', title: tip, 'aria-label': tip });
     }));
     box.append(h('div', { class: 'grp' },
-      h('div', { class: 'gn' }, d.groups[gi].name, h('span', { class: 'gc', text: agentTotal ? on + '/' + agentTotal : list.length + ' thiết bị' })),
+      h('div', { class: 'gn', text: d.groups[gi].name }),
+      h('div', { class: 'gc', text: agentTotal ? on + '/' + agentTotal : list.length + ' thiết bị' }),
       cells));
   });
 }
@@ -761,6 +763,7 @@ function renderHead() {
       onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(); } } }));
   });
 }
+var FTYPE = { laptop: 'Laptop', desktop: 'Desktop', vm: 'Máy ảo' };
 var MFR = { ACI: 'Asus', ACR: 'Acer', AOC: 'AOC', AUS: 'Asus', BNQ: 'BenQ', CMN: 'Chimei Innolux', DEL: 'Dell', GSM: 'LG', HKC: 'HKC', HWP: 'HP', IVM: 'Iiyama', LEN: 'Lenovo', LGD: 'LG Display', MSI: 'MSI', PHL: 'Philips', SAM: 'Samsung', SDC: 'Samsung', SNY: 'Sony', VSC: 'ViewSonic', BOE: 'BOE', AUO: 'AU Optronics', LTN: 'Lenovo', NEC: 'NEC', EIZ: 'Eizo' };
 // Tên hiển thị của một màn hình: "Dell P2422H" (bỏ tên hãng nếu model đã có sẵn)
 function monName(o) {
@@ -802,7 +805,7 @@ function renderTable() {
     if (S.bl === 'off' && x.bl !== 0) return false;
     if (S.bl === 'on' && x.bl !== 1) return false;
     if (S.q) {
-      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + (x.gpus || []).join(' ') + ' ' + (x.mons || []).map(function (o) { return monName(o) + ' ' + (o.s || ''); }).join(' ') + ' ' + (x.mx && x.mx.cn ? x.mx.cn : '') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + x.tags.join(' ')).toLowerCase();
+      var hay = (x.name + ' ' + x.ip + ' ' + x.lan.join(' ') + ' ' + (x.gpus || []).join(' ') + ' ' + (x.mons || []).map(function (o) { return monName(o) + ' ' + (o.s || ''); }).join(' ') + ' ' + (x.mx && x.mx.cn ? x.mx.cn : '') + ' ' + x.desc + ' ' + x.group + ' ' + x.os + ' ' + (x.ftype || '') + ' ' + x.tags.join(' ')).toLowerCase();
       if (hay.indexOf(S.q) < 0) return false;
     }
     return true;
@@ -869,7 +872,8 @@ function renderTable() {
     var rowEl = h('tr', null,
       h('td', { class: 'stt', text: String(from + idx0 + 1) }),
       h('td', { class: 'st' }, h('span', { class: 'dot ' + x.vc }), STATUS_TEXT[x.vc],
-        (x.kind === 'agent' && x.cls !== 'on' && x.offAt) ? h('div', { class: 'muted sub', title: (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt), text: fmtDur(x.offFor) }) : null),
+        (x.kind === 'agent' && x.cls !== 'on' && x.offAt) ? h('div', { class: 'muted sub', title: (x.preciseOff ? 'Offline từ ' : 'Kết nối cuối ') + fmtAt(x.offAt), text: fmtDur(x.offFor) }) : null,
+        x.ftype ? h('div', { class: 'muted sub', title: 'Loại máy theo thông tin phần cứng (SMBIOS)', text: x.ftype }) : null),
       h('td', null, h('a', { href: link(x), target: '_blank', rel: 'noopener', text: x.name }), x.desc ? h('div', { class: 'muted', style: 'font-size:12px', text: x.desc }) : null),
       h('td', { text: x.group }),
       h('td', { title: x.osdesc, text: x.os }),
@@ -965,13 +969,13 @@ function exportCsv() {
   $('exp').open = false;
   if (!S.rows) return;
   var admin = S.data.isAdmin, now = S.data.generatedAt;
-  var head = ['STT', 'Trạng thái', 'Tên máy', 'Ghi chú', 'Nhóm', 'Hệ điều hành', 'CPU', 'Số nhân', 'Số luồng', 'Card màn hình', 'Số màn hình', 'Màn hình', 'IP nội bộ'];
+  var head = ['STT', 'Trạng thái', 'Tên máy', 'Ghi chú', 'Nhóm', 'Hệ điều hành', 'Loại máy', 'CPU', 'Số nhân', 'Số luồng', 'Card màn hình', 'Số màn hình', 'Màn hình', 'IP nội bộ'];
   if (admin) head.push('IP public');
   head = head.concat(['Tải CPU (%)', 'RAM dùng (%)', 'RAM dùng', 'RAM tổng', 'Ổ hệ thống', 'Ổ trống', 'Ổ tổng', 'Ổ trống (%)', 'Uptime', 'Bảo mật', 'Defender', 'BitLocker C:']);
   var lines = [head.map(csvCell).join(',')];
   S.rows.forEach(function (x, i) {
     var m = x.mx, sx = m && m.s, fresh = m && x.mxFresh;
-    var row = [i + 1, STATUS_TEXT[x.vc], x.name, x.desc, x.group, x.os, m && m.cn || '', m && m.cc || '', m && m.ct || '', (x.gpus || []).join(' | '), (x.mons || []).length || '', (x.mons || []).map(function (o) { return monName(o) + (monMeta(o) ? ' (' + monMeta(o) + ')' : '') + (o.s ? ' SN ' + o.s : ''); }).join(' | '), x.lan.join(' | ')];
+    var row = [i + 1, STATUS_TEXT[x.vc], x.name, x.desc, x.group, x.os, x.ftype || '', m && m.cn || '', m && m.cc || '', m && m.ct || '', (x.gpus || []).join(' | '), (x.mons || []).length || '', (x.mons || []).map(function (o) { return monName(o) + (monMeta(o) ? ' (' + monMeta(o) + ')' : '') + (o.s ? ' SN ' + o.s : ''); }).join(' | '), x.lan.join(' | ')];
     if (admin) row.push(x.ip || '');
     row = row.concat([
       fresh && m.c != null ? m.c : '', x.ramPct != null ? x.ramPct : '', x.ramPct != null ? fmtBytes(m.mt - m.mf) : '', x.ramPct != null ? fmtBytes(m.mt) : '',

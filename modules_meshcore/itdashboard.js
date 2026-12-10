@@ -64,6 +64,10 @@ var LINUX_LINES = [
     "if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | sed 's/^/N /'; fi",
     'for f in /sys/class/drm/card[0-9]/device/mem_info_vram_total; do [ -r "$f" ] && echo "V $(cat "$f")"; done; true',
     // E <cổng> <128 byte đầu của EDID dạng hex>. Lưu ý: tệp edid trong sysfs luôn báo kích thước 0 nên không dùng [ -s ]; cổng không cắm màn hình thì đọc ra rỗng
+    "echo H $(cat /sys/class/dmi/id/chassis_type 2>/dev/null)",                            // loại khung máy (SMBIOS)
+    "echo B $(ls -d /sys/class/power_supply/BAT* 2>/dev/null | wc -l)",                    // số pin
+    "echo W $(cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name 2>/dev/null | tr '\\n' ' ')",  // hãng + model (nhận diện máy ảo)
+    "echo Y $(grep -c -m1 '^flags.*hypervisor' /proc/cpuinfo 2>/dev/null)",                 // cờ hypervisor
     "for e in /sys/class/drm/card[0-9]*-*/edid; do [ -r \"$e\" ] || continue; h=$(head -c 128 \"$e\" 2>/dev/null | od -An -v -tx1 | tr -d ' \\n'); [ -n \"$h\" ] && echo \"E $(basename $(dirname \"$e\")) $h\"; done; true"
 ];
 
@@ -87,6 +91,19 @@ function parseEdid(hex) {
     if (!serial) { var sn = (b[12] | (b[13] << 8) | (b[14] << 16) | (b[15] << 24)) >>> 0; if (sn) serial = String(sn); }
     var w = b[21], h = b[22], z = (w > 0 && h > 0) ? Math.round(Math.sqrt(w * w + h * h) / 2.54 * 10) / 10 : 0;   // byte 21/22: cm
     return { m: mfr, n: name, s: serial, y: (b[17] > 0 && b[16] !== 0xFF) ? 1990 + b[17] : 0, z: z };
+}
+
+// Phân loại loại máy từ chassis type (SMBIOS), số pin, cờ máy ảo, PCSystemType (Windows): 'laptop' | 'desktop' | 'vm' | ''
+function classifyType(ch, bt, vm, pt) {
+    var lap = { 8: 1, 9: 1, 10: 1, 11: 1, 12: 1, 14: 1, 18: 1, 21: 1, 30: 1, 31: 1, 32: 1 };
+    var desk = { 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 13: 1, 15: 1, 16: 1, 24: 1, 35: 1, 36: 1 };
+    var i, n, hasDesk = false;
+    if (vm) return 'vm';
+    if (Number(pt) === 2) return 'laptop';                       // PCSystemType 2 = Mobile
+    ch = Array.isArray(ch) ? ch : [];
+    for (i = 0; i < ch.length; i++) { n = Number(ch[i]); if (lap[n]) return 'laptop'; if (desk[n]) hasDesk = true; }
+    if (hasDesk) return 'desktop';
+    return (Number(bt) > 0) ? 'laptop' : '';                      // chassis "Other/Unknown": có pin thì coi là laptop
 }
 
 // Tên cổng DRM ("card0-HDMI-A-1", "card0-eDP-1", "card1-DP-2"...) -> loại kết nối
@@ -120,7 +137,7 @@ function cpuTimes(line) {
 }
 
 function parseLinux(text) {
-    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [], mo: [], cn: '', cc: 0, ct: 0 }, c1 = null, c2 = null, seen = {}, gpuRaw = [], nv = [], vr = [];
+    var res = { c: -1, mt: 0, mf: 0, u: 0, d: [], g: [], mo: [], ft: '', cn: '', cc: 0, ct: 0 }, ch = [], bt = 0, vmTxt = '', hyp = 0, c1 = null, c2 = null, seen = {}, gpuRaw = [], nv = [], vr = [];
     var lines = String(text).split('\n'), i, l, m;
     for (i = 0; i < lines.length; i++) {
         l = lines[i].replace(/\r/g, '').trim();
@@ -149,6 +166,14 @@ function parseLinux(text) {
         } else if (l.indexOf('N ') === 0) {            // nvidia-smi: "<tên>, <MiB>"
             m = /^N\s+(.*),\s*(\d+)\s*$/.exec(l);
             if (m) nv.push(m[1].trim() + ' (' + fmtGb(Number(m[2]) * 1048576) + ')');
+        } else if (l.indexOf('H ') === 0) {
+            ch.push(Number(l.substring(2)) || 0);
+        } else if (l.indexOf('B ') === 0) {
+            bt = Number(l.substring(2)) || 0;
+        } else if (l.indexOf('W ') === 0) {
+            vmTxt = l.substring(2);
+        } else if (l.indexOf('Y ') === 0) {
+            hyp = Number(l.substring(2)) || 0;
         } else if (l.indexOf('E ') === 0) {            // EDID của một cổng đang cắm màn hình
             m = /^E\s+(\S+)\s+([0-9a-fA-F]+)/.exec(l);
             if (m && res.mo.length < 8) {
@@ -171,6 +196,7 @@ function parseLinux(text) {
         if (amd.length === 1) gpuRaw[amd[0]] += ' (' + fmtGb(vr[0]) + ')';
     }
     res.g = cleanGpuList(gpuRaw);
+    res.ft = classifyType(ch, bt, hyp > 0 || /Virtual|VMware|KVM|QEMU|Xen|Bochs|Parallels|innotek|Red Hat/i.test(vmTxt), 0);
     return res;
 }
 
@@ -195,9 +221,12 @@ var WIN_SCRIPT = "$o=Get-CimInstance Win32_OperatingSystem;" +
     "$bp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue|ForEach-Object{$bp[[string]$_.InstanceName]=$_};" +
     "$cp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue|ForEach-Object{$cp[[string]$_.InstanceName]=$_};" +
     "$mo=@(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue|Where-Object{$_.Active}|ForEach-Object{$k=[string]$_.InstanceName;$w=0;$h=0;if($bp[$k]){$w=[int]$bp[$k].MaxHorizontalImageSize;$h=[int]$bp[$k].MaxVerticalImageSize};$z=0;if($w -gt 0 -and $h -gt 0){$z=[math]::Round([math]::Sqrt($w*$w+$h*$h)/2.54,1)};$t=-1;if($cp[$k]){$t=[int64]$cp[$k].VideoOutputTechnology};@{m=(& $f $_.ManufacturerName);n=(& $f $_.UserFriendlyName);s=(& $f $_.SerialNumberID);y=[int]$_.YearOfManufacture;z=$z;t=$t}})}catch{};" +
+    // ch: chassis type (SMBIOS), bt: số pin, vm: máy ảo, pt: PCSystemType (2 = Mobile) -> phân loại Desktop/Laptop ở classifyType
+    "$ch=@();$bt=0;$vm=$false;$pt=0;try{$cs=Get-CimInstance Win32_ComputerSystem;$pt=[int]$cs.PCSystemType;$vm=[bool](([string]$cs.Manufacturer+' '+[string]$cs.Model) -match 'Virtual|VMware|KVM|QEMU|Xen|Bochs|Parallels|innotek|Red Hat')}catch{};" +
+    "try{$ch=@((Get-CimInstance Win32_SystemEnclosure).ChassisTypes|ForEach-Object{[int]$_})}catch{};try{$bt=@(Get-CimInstance Win32_Battery).Count}catch{};" +
     // cn: tên CPU, cc: số nhân vật lý, ct: số luồng (cộng dồn nếu máy có nhiều CPU)
     "$p=@(Get-CimInstance Win32_Processor);$cn=[string]$p[0].Name;$cc=($p|Measure-Object NumberOfCores -Sum).Sum;$ct=($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;" +
-    "@{c=[int]$c;mo=$mo;cn=$cn;cc=[int]$cc;ct=[int]$ct;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;" +
+    "@{c=[int]$c;mo=$mo;ch=$ch;bt=[int]$bt;vm=$vm;pt=$pt;cn=$cn;cc=[int]$cc;ct=[int]$ct;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;" +
     "u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d;g=$g;s=$s}|ConvertTo-Json -Compress -Depth 4";
 
 function parseWindows(text) {
@@ -212,7 +241,8 @@ function parseWindows(text) {
         mon.push({ m: String(mo[q].m || '').slice(0, 3), n: String(mo[q].n || '').trim().slice(0, 40), s: String(mo[q].s || '').trim().slice(0, 24),
                    y: Number(mo[q].y) || 0, z: Number(mo[q].z) || 0, t: connWin(mo[q].t) });
     }
-    return { c: Number(j.c), mo: mon, cn: String(j.cn == null ? '' : j.cn).replace(/\s+/g, ' ').trim().slice(0, 80), cc: Number(j.cc) || 0, ct: Number(j.ct) || 0, mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), g: cleanGpuList(g), s: (j.s && typeof j.s === 'object') ? j.s : {} };
+    var chs = j.ch == null ? [] : (Array.isArray(j.ch) ? j.ch : [j.ch]);
+    return { c: Number(j.c), mo: mon, ft: classifyType(chs, j.bt, j.vm === true, j.pt), cn: String(j.cn == null ? '' : j.cn).replace(/\s+/g, ' ').trim().slice(0, 80), cc: Number(j.cc) || 0, ct: Number(j.ct) || 0, mt: Number(j.mt) || 0, mf: Number(j.mf) || 0, u: Number(j.u) || 0, d: d.slice(0, 8), g: cleanGpuList(g), s: (j.s && typeof j.s === 'object') ? j.s : {} };
 }
 
 // ---------- Điều phối ----------
@@ -251,4 +281,4 @@ function consoleaction(args, rights, sessionid, parent) {
     } catch (e) { }
 }
 
-module.exports = { consoleaction: consoleaction, _t: { parseEdid: parseEdid, parseLinux: parseLinux, parseWindows: parseWindows, LINUX_LINES: LINUX_LINES, WIN_SCRIPT: WIN_SCRIPT, collect: collect } };
+module.exports = { consoleaction: consoleaction, _t: { classifyType: classifyType, parseEdid: parseEdid, parseLinux: parseLinux, parseWindows: parseWindows, LINUX_LINES: LINUX_LINES, WIN_SCRIPT: WIN_SCRIPT, collect: collect } };
