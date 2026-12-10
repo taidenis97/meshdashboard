@@ -208,7 +208,7 @@ module.exports.itdashboard = function (parent) {
     }
 
     // ---- Số liệu tài nguyên do agent gửi về: CPU, RAM, ổ đĩa, uptime ----
-    // mx[nodeid] = { t: thời điểm server nhận, cn/cc/ct: tên CPU / số nhân / số luồng, mo: màn hình [{m,n,s,y,z,t}], c: CPU %, mt/mf: RAM tổng/trống (byte), u: uptime (giây), d: [{n, t, f}] }
+    // mx[nodeid] = { t: thời điểm server nhận, cn/cc/ct: tên CPU / số nhân / số luồng, c: CPU %, mt/mf: RAM tổng/trống (byte), u: uptime (giây), d: [{n, t, f}] }
     var mx = {};
     var mxPath = path.join(obj.meshServer.datapath || __dirname, 'itdashboard-metrics.json');
     try {
@@ -245,15 +245,6 @@ module.exports.itdashboard = function (parent) {
             if (o.g.length >= 4) return;
             n = String(n == null ? '' : n).replace(/[^\x20-\x7E\u00A0-\uFFFF]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
             if (n && o.g.indexOf(n) < 0) o.g.push(n);
-        });
-        // mo: màn hình đang kết nối (tối đa 8). m: mã hãng 3 chữ, n: model, s: serial, y: năm SX, z: kích thước chéo (inch), t: loại cổng
-        o.mo = [];
-        var clr = function (v, n) { return String(v == null ? '' : v).replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim().slice(0, n); };
-        (Array.isArray(c.mo) ? c.mo : []).slice(0, 8).forEach(function (x) {
-            if (!x || typeof x !== 'object') return;
-            var y = numIn(x.y, 1990, 2100), z = Number(x.z);
-            var mon = { m: clr(x.m, 3).toUpperCase(), n: clr(x.n, 40), s: clr(x.s, 24), y: y || 0, z: (isFinite(z) && z >= 3 && z <= 200) ? Math.round(z * 10) / 10 : 0, t: clr(x.t, 16) };
-            if (mon.m || mon.n || mon.s) o.mo.push(mon);
         });
         // s: trạng thái bảo mật mở rộng (Defender, BitLocker, chờ khởi động lại). Chỉ nhận đúng kiểu và đúng khoảng giá trị
         var s = (c.s && typeof c.s === 'object') ? c.s : {};

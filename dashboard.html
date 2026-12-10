@@ -36,8 +36,16 @@ button:hover{background:var(--soft)}
 .msg[hidden]{display:none}
 
 #kpiSentinel{height:1px;margin-bottom:-1px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 -20px 14px;padding:8px 20px 10px;position:sticky;top:0;z-index:30;background:var(--paper)}
-.kpis.stuck{padding-top:6px;padding-bottom:8px;box-shadow:0 3px 8px rgba(0,0,0,.16)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0}
+.stickytop{position:sticky;top:0;z-index:30;background:var(--paper);margin:0 -20px 14px;padding:0 20px 10px}
+.stickytop .top{margin-bottom:12px}
+.stickytop.stuck{padding-top:6px;padding-bottom:8px;box-shadow:0 3px 8px rgba(0,0,0,.16)}
+.stickytop.stuck .top{margin-bottom:6px}
+.stickytop.stuck h1{font-size:16px}
+.stickytop.stuck .top .meta{font-size:13px}
+.stickytop.stuck .top .meta button,.stickytop.stuck .top .meta select{padding:2px 8px}
+@media (max-width:700px){ .stickytop.stuck .top .meta{display:none} }
+#tablePanel{scroll-margin-top:112px}
 .kpis.stuck .kpi{flex-direction:row;align-items:center;gap:10px;padding:5px 12px;border-top-width:3px}
 .kpis.stuck .kpi .n{font-size:22px;min-height:0}
 .kpis.stuck .kpi .l{margin-top:0;font-size:12px;line-height:1.2}
@@ -180,6 +188,9 @@ td.st .dot{margin-right:6px}
   .scroll{overflow:visible}
   .panel.att{position:static;min-height:0;height:auto}
   .attfill{position:static;display:block}
+  .stickytop,.stickytop.stuck{position:static;margin:0;padding:0;box-shadow:none}
+  .stickytop .top,.stickytop.stuck .top{margin-bottom:16px}
+  .stickytop.stuck h1{font-size:20px}
   .kpis,.kpis.stuck{position:static;margin:0 0 10px;padding:0;box-shadow:none}
   .kpis.stuck .kpi{flex-direction:column;align-items:stretch;gap:0;padding:12px 16px;border-top-width:4px}
   .kpis.stuck .kpi .n{font-size:32px;min-height:36px}
@@ -212,6 +223,8 @@ td.st .dot{margin-right:6px}
 </head>
 <body>
 <div class="wrap">
+  <div id="kpiSentinel" aria-hidden="true"></div>
+  <div id="stickyTop" class="stickytop">
   <header class="top">
     <h1>DASHBOARD</h1>
     <div class="meta">
@@ -227,10 +240,10 @@ td.st .dot{margin-right:6px}
     </div>
   </header>
 
-  <div id="error" class="msg" hidden></div>
-
-  <div id="kpiSentinel" aria-hidden="true"></div>
   <section id="kpis" class="kpis" aria-label="Tổng quan"></section>
+  </div>
+
+  <div id="error" class="msg" hidden></div>
 
   <section class="panel" aria-labelledby="fleetTitle">
     <h2 id="fleetTitle">Thống kê thiết bị</h2>
@@ -908,7 +921,7 @@ function schedule() {
 }
 
 try {
-  new IntersectionObserver(function (en) { $('kpis').classList.toggle('stuck', !en[0].isIntersecting && en[0].boundingClientRect.top < 0); }).observe($('kpiSentinel'));
+  new IntersectionObserver(function (en) { var st = !en[0].isIntersecting && en[0].boundingClientRect.top < 0; $('kpis').classList.toggle('stuck', st); $('stickyTop').classList.toggle('stuck', st); }).observe($('kpiSentinel'));
 } catch (e) { }
 $('refresh').addEventListener('click', load);
 $('auto').addEventListener('change', schedule);

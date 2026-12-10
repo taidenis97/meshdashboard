@@ -1,9 +1,9 @@
 {
   "name": "IT Dashboard",
   "shortName": "itdashboard",
-  "version": "1.0.36",
+  "version": "1.0.36.1",
   "author": "Phòng CNTT",
-  "description": "Bảng điều khiển cho IT: máy online/offline theo nhóm, bảo mật Windows (Security Center, Defender, BitLocker), hệ điều hành hết hỗ trợ, CPU/RAM/ổ đĩa/uptime/card màn hình/màn hình kết nối, biểu đồ số máy online theo thời gian.",
+  "description": "Bảng điều khiển cho IT: máy online/offline theo nhóm, bảo mật Windows (Security Center, Defender, BitLocker), hệ điều hành hết hỗ trợ, CPU/RAM/ổ đĩa/uptime/card màn hình, biểu đồ số máy online theo thời gian.",
   "hasAdminPanel": true,
   "homepage": "https://github.com/taidenis97/meshdashboard",
   "changelogUrl": "https://github.com/taidenis97/meshdashboard/commits/main",
