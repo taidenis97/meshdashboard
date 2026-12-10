@@ -84,6 +84,8 @@ var LINUX_PARTS = {
     s: [
         "echo K $(grep -m1 -E '^(model name|Hardware|Model)' /proc/cpuinfo | cut -d: -f2)",   // tên CPU
         'echo T $(nproc 2>/dev/null)',                                                         // số luồng
+        // X: số nhân vật lý = số cặp (physical_package_id, core_id) khác nhau (không cần lscpu; CPU lai P/E như i5-1235U vẫn đúng)
+        'echo X $(for c in /sys/devices/system/cpu/cpu[0-9]*; do echo "$(cat $c/topology/physical_package_id 2>/dev/null)-$(cat $c/topology/core_id 2>/dev/null)"; done | sort -u | wc -l)',
         "if command -v lspci >/dev/null 2>&1; then lspci -mm 2>/dev/null | awk -F'\"' '/\"(VGA|3D|Display)[^\"]*\"/{print \"G \" $4 \" \" $6}'; else for u in /sys/class/drm/card[0-9]/device/uevent; do [ -r \"$u\" ] && grep -E '^(PCI_ID|DRIVER)=' \"$u\" | tr '\\n' ' ' | sed 's/^/G /;s/$/\\n/'; done; fi",
         "if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits 2>/dev/null | sed 's/^/N /'; fi",
         'for f in /sys/class/drm/card[0-9]/device/mem_info_vram_total; do [ -r "$f" ] && echo "V $(cat "$f")"; done; true',
@@ -183,6 +185,8 @@ function parseLinux(text, groups) {
             res.cn = l.substring(2).replace(/\s+/g, ' ').trim().slice(0, 80);
         } else if (l.indexOf('T ') === 0) {
             res.ct = Number(l.substring(2)) || 0;
+        } else if (l.indexOf('X ') === 0) {
+            res.cc = Number(l.substring(2)) || 0;
         } else if (l.indexOf('U ') === 0) {
             res.u = Math.floor(parseFloat(l.substring(2)) || 0);
         } else if (l.indexOf('R ') === 0) {
