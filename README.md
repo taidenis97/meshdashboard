@@ -35,15 +35,15 @@ Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCe
   | Đổi chậm (`w`) | Ổ đĩa, Defender, chờ khởi động lại, tường lửa Linux | Khi kết nối, rồi mỗi ngày lúc `slowAt` (mặc định 15:00) |
   | Tĩnh (`s`) | Tên CPU, số nhân/luồng, card màn hình, màn hình, loại máy, BitLocker | Khi kết nối, rồi mỗi ngày lúc `staticAt` (mặc định 16:00) |
 
-  Giờ tính theo `utcOffsetMinutes` (mặc định UTC+7). Máy nào chưa có số liệu kể từ mốc gần nhất (ví dụ bật máy sau 15:00) sẽ được xin ngay; chưa trả lời thì thử lại sau 5 phút. Server chỉ ghi đè các trường của nhóm vừa nhận, nhóm khác giữ nguyên và mỗi nhóm có mốc thời gian riêng. Số liệu nhóm liên tục coi là cũ sau 30 phút (3 chu kỳ); nhóm đổi chậm coi là cũ sau 36 giờ.
-- Windows đọc qua PowerShell (CIM), Linux đọc `/proc`, `df` và `/sys`. macOS chưa hỗ trợ.
+  Giờ tính theo `utcOffsetMinutes` (mặc định UTC+7). Máy nào chưa có số liệu kể từ mốc gần nhất (ví dụ bật máy sau 15:00) sẽ được xin ngay; chưa trả lời thì thử lại sau 5 phút. Agent chạy **từng nhóm bằng một tiến trình riêng** (lần lượt liên tục → đổi chậm → tĩnh) và gửi ngay khi xong, nên nhóm nào chậm hoặc lỗi không làm mất dữ liệu nhóm khác; nhóm lỗi hoặc quá 45 giây (Windows) / 20 giây (Linux) thì agent gửi thông báo lỗi để server ghi lại (xem `err` trong trang chẩn đoán). Server chỉ ghi đè các trường của nhóm vừa nhận, nhóm khác giữ nguyên và mỗi nhóm có mốc thời gian riêng. Số liệu nhóm liên tục coi là cũ sau 30 phút (3 chu kỳ); nhóm đổi chậm coi là cũ sau 36 giờ.
+- Windows đọc qua PowerShell (CIM), Linux đọc `/proc`, `df` và `/sys` (số nhân vật lý lấy từ `/sys/devices/system/cpu/*/topology`, số luồng từ `nproc`). macOS chưa hỗ trợ.
 - Chỉ đọc số liệu tổng quát; không đọc tiến trình, tệp hay dữ liệu người dùng.
-- Số liệu lưu ở `itdashboard-metrics.json` trong thư mục dữ liệu của MeshCentral (giữ tối đa 30 ngày).
+- Số liệu lưu ở `itdashboard-metrics.json` trong thư mục dữ liệu của MeshCentral (giữ tối đa 400 ngày kể từ lần nhận cuối). Máy offline vẫn hiện thông tin gần nhất (CPU, card màn hình, màn hình, loại máy, ổ đĩa...). Dữ liệu tĩnh và đổi chậm chỉ bị thay khi agent đọc được giá trị hợp lệ mới: đọc lỗi hoặc kết quả rỗng thì giữ giá trị cũ (riêng danh sách màn hình, agent báo rõ là rỗng thì xóa; trạng thái Defender/tường lửa được cập nhật theo lần đọc mới).
 - Module cũng đọc: Windows Defender (bảo vệ thời gian thực, tuổi mẫu virus, chế độ chạy), BitLocker ổ C: (không có trên Windows Home) và trạng thái chờ khởi động lại (Windows; Linux Debian/Ubuntu/Mint).
 - Nhóm **Sức khỏe máy** cảnh báo khi: ổ đĩa còn dưới 15% hoặc dưới 10 GB; RAM dùng từ 90%; chờ khởi động lại; chạy liên tục từ 30 ngày; Defender (khi là phần mềm diệt virus chính) tắt bảo vệ thời gian thực hoặc mẫu virus cũ từ 7 ngày. Chỉ xét máy đang online có số liệu mới (nhóm liên tục: RAM, chạy liên tục; nhóm đổi chậm: ổ đĩa, chờ khởi động lại, Defender).
 - BitLocker chỉ hiển thị và lọc (không tính là cảnh báo) vì nhiều đơn vị không bắt buộc mã hóa ổ đĩa.
 - Chưa kiểm tra: bản vá cụ thể (KB), EDR của bên thứ ba, phần mềm cài đặt.
-- Chẩn đoán: `/pluginadmin.ashx?pin=itdashboard&debug=1` (admin toàn quyền) có `requestsSent` / `reportsReceived`. Nếu `requestsSent` tăng mà `reportsReceived` luôn bằng 0 thì agent chưa nạp module hoặc chạy lỗi.
+- Chẩn đoán: `/pluginadmin.ashx?pin=itdashboard&debug=1` (admin toàn quyền) có `requestsSent` / `reportsReceived` / `reportErrors`; mỗi thiết bị có `metrics` (kèm mốc thời gian từng nhóm `tf` liên tục, `tw` đổi chậm, `ts` tĩnh), `err` (nhóm nào lần cuối bị lỗi / quá hạn và lúc nào) và `record.agent.core` (bản core agent đang chạy; số này đổi mỗi khi module plugin hoặc MeshCentral đổi và chỉ cập nhật khi agent kết nối lại). Nếu `requestsSent` tăng mà `reportsReceived` luôn bằng 0 thì agent chưa nạp module hoặc chạy lỗi.
 - Tắt tính năng: đặt `"metricsMinutes": 0`.
 
 ## Card màn hình (GPU)

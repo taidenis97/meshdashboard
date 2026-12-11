@@ -225,13 +225,14 @@ module.exports.itdashboard = function (parent) {
         Object.keys(mx).forEach(function (id) { var r = mx[id]; if (r && r.t) { r.tf = r.tf || r.t; r.tw = r.tw || r.t; r.ts = r.ts || r.t; } });
     } catch (e) { /* chưa có file */ }
     var mxTimer = null;
-    var mxStat = { sent: 0, received: 0, lastReceived: 0 }; // chỉ để chẩn đoán (đếm từ lúc server khởi động)
+    var mxErr = {};   // mxErr[id][nhóm] = { t, m }: lần cuối agent báo lỗi / quá hạn khi đọc nhóm đó (chỉ trong bộ nhớ, để chẩn đoán)
+    var mxStat = { sent: 0, received: 0, errors: 0, lastReceived: 0 }; // chỉ để chẩn đoán (đếm từ lúc server khởi động)
     function saveMxSoon() {
         if (mxTimer) return;
         mxTimer = setTimeout(function () {
             mxTimer = null;
             try {
-                var cutoff = Date.now() - 30 * 86400000;
+                var cutoff = Date.now() - 400 * 86400000;   // giữ lâu để máy offline vẫn còn dữ liệu tĩnh gần nhất
                 Object.keys(mx).forEach(function (id) { if (!mx[id] || !(mx[id].t > cutoff)) delete mx[id]; });
                 var tmp = mxPath + '.tmp';
                 fs.writeFileSync(tmp, JSON.stringify({ v: 1, m: mx }));
@@ -287,15 +288,28 @@ module.exports.itdashboard = function (parent) {
     var GROUP_FIELDS = { f: ['c', 'mt', 'mf', 'u'], w: ['d'], s: ['cn', 'cc', 'ct', 'g', 'mo', 'ft'] };
     var GROUP_S = { w: ['dr', 'da', 'dm', 'rb', 'fw'], s: ['bl'] };
     // Chỉ ghi đè các trường thuộc nhóm vừa nhận, giữ nguyên nhóm khác; mỗi nhóm có mốc thời gian riêng (tf / tw / ts)
-    function mergeMetrics(prev, inc, g) {
+    // Dữ liệu tĩnh / đổi chậm chỉ bị thay khi agent đọc được giá trị hợp lệ mới: đọc lỗi hoặc rỗng thì giữ giá trị gần nhất.
+    function mergeMetrics(prev, inc, g, raw) {
         var now = inc.t, o = {}, k, q, key;
         prev = prev || {};
         Object.keys(prev).forEach(function (kk) { o[kk] = prev[kk]; });
         o.s = {}; if (prev.s) Object.keys(prev.s).forEach(function (kk) { o.s[kk] = prev.s[kk]; });
         for (k = 0; k < g.length; k++) {
             key = g.charAt(k);
-            GROUP_FIELDS[key] && GROUP_FIELDS[key].forEach(function (f) { o[f] = inc[f]; });
-            GROUP_S[key] && GROUP_S[key].forEach(function (f) { if (inc.s && inc.s[f] !== undefined) o.s[f] = inc.s[f]; else delete o.s[f]; });
+            if (key === 'f') {
+                o.c = inc.c; o.mt = inc.mt; o.mf = inc.mf; o.u = inc.u;
+            } else if (key === 'w') {
+                if (inc.d && inc.d.length) o.d = inc.d; else if (!o.d) o.d = [];
+                GROUP_S.w.forEach(function (f) { if (inc.s && inc.s[f] !== undefined) o.s[f] = inc.s[f]; else delete o.s[f]; });   // Defender tắt / dịch vụ dừng: bỏ giá trị cũ
+            } else if (key === 's') {
+                if (inc.cn) o.cn = inc.cn;
+                if (inc.cc > 0) o.cc = inc.cc;
+                if (inc.ct > 0) o.ct = inc.ct;
+                if (inc.g && inc.g.length) o.g = inc.g;
+                if (inc.ft) o.ft = inc.ft;
+                if (raw && Array.isArray(raw.mo)) o.mo = inc.mo;        // agent báo rõ danh sách màn hình (kể cả rỗng = đã rút hết)
+                if (inc.s && inc.s.bl !== undefined) o.s.bl = inc.s.bl;  // đọc BitLocker lỗi thì giữ giá trị cũ
+            }
             o['t' + key] = now;
         }
         o.t = now;
@@ -307,7 +321,15 @@ module.exports.itdashboard = function (parent) {
             if (!command || command.pluginaction !== 'metrics') return;
             var id = myparent && myparent.dbNodeKey;            // chỉ nhận từ kết nối agent, danh tính lấy từ kết nối chứ không từ nội dung gói tin
             if (typeof id !== 'string' || id.indexOf('node/') !== 0) return;
-            mx[id] = mergeMetrics(mx[id], cleanMetrics(command), normG(command.groups));
+            if (command.err) {   // agent đọc nhóm này thất bại: chỉ ghi nhận, không đụng dữ liệu cũ
+                var eg = normG(command.groups), me = mxErr[id] || (mxErr[id] = {}), ek;
+                for (ek = 0; ek < eg.length; ek++) me[eg.charAt(ek)] = { t: Date.now(), m: String(command.err).replace(/[^\w.-]/g, '').slice(0, 20) };
+                mxStat.errors++;
+                return;
+            }
+            var gg = normG(command.groups);
+            mx[id] = mergeMetrics(mx[id], cleanMetrics(command), gg, command);
+            if (mxErr[id]) { var ci; for (ci = 0; ci < gg.length; ci++) delete mxErr[id][gg.charAt(ci)]; }
             mxStat.received++; mxStat.lastReceived = Date.now();
             saveMxSoon();
         } catch (e) { }
@@ -710,9 +732,9 @@ module.exports.itdashboard = function (parent) {
                                 });
                             }
                         } catch (e) { }
-                        return { name: n.name, lan: n._lan || null, metrics: mx[n._id] || null, record: rec, live: live };
+                        return { name: n.name, lan: n._lan || null, metrics: mx[n._id] || null, err: mxErr[n._id] || null, record: rec, live: live };
                     });
-                    res.json({ metricsMinutes: getCfg().metricsMinutes, requestsSent: mxStat.sent, reportsReceived: mxStat.received, lastReportAt: mxStat.lastReceived || null, devices: dbg });
+                    res.json({ metricsMinutes: getCfg().metricsMinutes, requestsSent: mxStat.sent, reportsReceived: mxStat.received, reportErrors: mxStat.errors, lastReportAt: mxStat.lastReceived || null, devices: dbg });
                 });
             }
             res.type('html').send(getPage());

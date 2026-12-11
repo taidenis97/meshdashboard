@@ -28,6 +28,7 @@ function exec(file, args, lines, timeoutMs, cb) {
         child = require('child_process').execFile(file, args);
         child.stdout.on('data', function (c) { if (out.length < 65536) out += c.toString(); });
         if (child.stderr) child.stderr.on('data', function () { });
+        try { if (child.stdin && typeof child.stdin.on === 'function') child.stdin.on('error', function () { }); } catch (e) { }   // ghi vào tiến trình đã thoát thì bỏ qua
         child.on('exit', function () { done(true); });
         timer = setTimeout(function () { try { child.kill(); } catch (e) { } done(false); }, timeoutMs);
         for (var i = 0; i < lines.length; i++) child.stdin.write(lines[i] + '\n');
@@ -269,7 +270,7 @@ var WIN_PARTS = {
        "$mo=@();try{$f={param($a) -join @($a|Where-Object{$_ -ne 0}|ForEach-Object{[char]$_})};" +
        "$bp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue|ForEach-Object{$bp[[string]$_.InstanceName]=$_};" +
        "$cp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue|ForEach-Object{$cp[[string]$_.InstanceName]=$_};" +
-       "$mo=@(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue|Where-Object{$_.Active}|ForEach-Object{$k=[string]$_.InstanceName;$w=0;$h=0;if($bp[$k]){$w=[int]$bp[$k].MaxHorizontalImageSize;$h=[int]$bp[$k].MaxVerticalImageSize};$z=0;if($w -gt 0 -and $h -gt 0){$z=[math]::Round([math]::Sqrt($w*$w+$h*$h)/2.54,1)};$t=-1;if($cp[$k]){$t=[int64]$cp[$k].VideoOutputTechnology};@{m=(& $f $_.ManufacturerName);n=(& $f $_.UserFriendlyName);s=(& $f $_.SerialNumberID);y=[int]$_.YearOfManufacture;z=$z;t=$t}})}catch{};$r.mo=$mo;" +
+       "$mo=@(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue|Where-Object{$_.Active}|ForEach-Object{$k=[string]$_.InstanceName;$w=0;$h=0;if($bp[$k]){$w=[int]$bp[$k].MaxHorizontalImageSize;$h=[int]$bp[$k].MaxVerticalImageSize};$z=0;if($w -gt 0 -and $h -gt 0){$z=[math]::Round([math]::Sqrt($w*$w+$h*$h)/2.54,1)};$t=-1;if($cp[$k]){$t=[int64]$cp[$k].VideoOutputTechnology};@{m=(& $f $_.ManufacturerName);n=(& $f $_.UserFriendlyName);s=(& $f $_.SerialNumberID);y=[int]$_.YearOfManufacture;z=$z;t=$t}});$r.mo=$mo}catch{};" +
        // ch: chassis type (SMBIOS), bt: số pin, vm: máy ảo, pt: PCSystemType (2 = Mobile) -> phân loại Desktop/Laptop ở classifyType
        "$ch=@();$bt=0;$vm=$false;$pt=0;try{$cs=Get-CimInstance Win32_ComputerSystem;$pt=[int]$cs.PCSystemType;$vm=[bool](([string]$cs.Manufacturer+' '+[string]$cs.Model) -match 'Virtual|VMware|KVM|QEMU|Xen|Bochs|Parallels|innotek|Red Hat')}catch{};" +
        "try{$ch=@((Get-CimInstance Win32_SystemEnclosure).ChassisTypes|ForEach-Object{[int]$_})}catch{};try{$bt=@(Get-CimInstance Win32_Battery).Count}catch{};" +
@@ -305,7 +306,7 @@ function parseWindows(text, groups) {
             mon.push({ m: String(mo[q].m || '').slice(0, 3), n: String(mo[q].n || '').trim().slice(0, 40), s: String(mo[q].s || '').trim().slice(0, 24),
                        y: Number(mo[q].y) || 0, z: Number(mo[q].z) || 0, t: connWin(mo[q].t) });
         }
-        out.mo = mon;
+        if (j.mo !== undefined) out.mo = mon;   // đọc WMI lỗi thì không gửi trường này để server giữ danh sách cũ
         out.ft = classifyType(arr(j.ch), j.bt, j.vm === true, j.pt);
         out.cn = String(j.cn == null ? '' : j.cn).replace(/\s+/g, ' ').trim().slice(0, 80);
         out.cc = Number(j.cc) || 0; out.ct = Number(j.ct) || 0;
@@ -317,36 +318,65 @@ function parseWindows(text, groups) {
 }
 
 // ---------- Điều phối ----------
-var pending = '';          // nhóm xin thêm trong lúc đang chạy một lượt, sẽ chạy ngay sau khi lượt hiện tại xong
-function collect(parent, groups) {
-    var g = normGroups(groups);
-    if (running) { pending = normGroups(pending + g); return; }
-    running = true;
-    var mesh = getMesh(parent), guard = null;
-    function finish(data) {
+// Mỗi nhóm (f / w / s) chạy bằng một tiến trình riêng và gửi về server ngay khi xong, lần lượt f -> w -> s.
+// Nhờ vậy một nhóm chậm hoặc lỗi (WMI treo, Defender tắt...) không làm mất dữ liệu của nhóm khác.
+// Nhóm lỗi hoặc quá hạn thì gửi thông báo lỗi {groups, err} để server ghi lại phục vụ chẩn đoán.
+var queue = '';            // nhóm đang chờ chạy (không trùng lặp, đúng thứ tự f, w, s)
+var cur = '';              // nhóm đang chạy
+
+function send(mesh, data) {
+    if (!mesh) return;
+    try { data.action = 'plugin'; data.plugin = PLUGIN; data.pluginaction = 'metrics'; mesh.SendCommand(data); } catch (e) { }
+}
+
+function runOne(parent, g) {
+    var mesh = getMesh(parent), guard = null, over = false;
+    function finish(data, why) {
+        if (over) return; over = true;
+        cur = '';
         try { if (guard) clearTimeout(guard); } catch (e) { }
         running = false;
-        if (data && mesh) {
-            try {
-                data.action = 'plugin'; data.plugin = PLUGIN; data.pluginaction = 'metrics';
-                mesh.SendCommand(data);
-            } catch (e) { }
-        }
-        if (pending) { var nx = pending; pending = ''; try { collect(parent, nx); } catch (e) { } }
+        send(mesh, data || { groups: g, err: why || 'fail' });
+        next(parent);
     }
-    guard = setTimeout(function () { running = false; }, 60000); // chống kẹt cờ nếu tiến trình con treo
+    guard = setTimeout(function () { finish(null, 'guard'); }, 60000);   // chống kẹt cờ nếu tiến trình con treo
     try {
         var plat = process.platform;
         if (plat === 'win32') {
             var root = (process.env && process.env['windir']) || 'C:\\Windows';
             exec(root + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
                 ['powershell', '-NoProfile', '-NonInteractive', '-NoLogo', '-Command', '-'], [winScript(g)], 45000,
-                function (out) { var r = null; try { r = out ? parseWindows(out, g) : null; } catch (e) { } finish(r); });
+                function (out) {
+                    var r = null, why = out ? 'parse' : 'timeout';
+                    try { r = out ? parseWindows(out, g) : null; } catch (e) { why = 'parse'; }
+                    finish(r, why);
+                });
         } else if (plat === 'linux') {
             exec('/bin/sh', ['sh'], linuxLines(g), 20000,
-                function (out) { var r = null; try { r = out ? parseLinux(out, g) : null; } catch (e) { } finish(r); });
-        } else { finish(null); } // macOS và hệ khác: chưa hỗ trợ
-    } catch (e) { finish(null); }
+                function (out) {
+                    var r = null, why = out ? 'parse' : 'timeout';
+                    try { r = out ? parseLinux(out, g) : null; } catch (e) { why = 'parse'; }
+                    finish(r, why);
+                });
+        } else { finish(null, 'unsupported'); } // macOS và hệ khác: chưa hỗ trợ
+    } catch (e) { finish(null, 'exception'); }
+}
+
+function next(parent) {
+    if (running || !queue) return;
+    var g = queue.charAt(0);
+    queue = queue.substring(1);
+    running = true; cur = g;
+    runOne(parent, g);
+}
+
+function collect(parent, groups) {
+    var g = normGroups(groups), k, add = '';
+    for (k = 0; k < g.length; k++) if (queue.indexOf(g.charAt(k)) < 0 && g.charAt(k) !== cur) add += g.charAt(k);   // đang chạy chính nhóm đó thì không xếp thêm
+    if (!add) return;
+    queue = normGroups(queue + add);
+    if (!queue.length) return;
+    next(parent);
 }
 
 function consoleaction(args, rights, sessionid, parent) {
