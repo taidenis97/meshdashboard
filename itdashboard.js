@@ -11,7 +11,10 @@
  *   "settings": { "plugins": { "enabled": true,
  *       "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "workHours": "08:00-17:00", "workDays": [1,2,3,4,5,6], "utcOffsetMinutes": 420 } } }
  *
- * metricsMinutes: chu kỳ (phút) yêu cầu agent gửi CPU / RAM / ổ đĩa / uptime. Đặt 0 để tắt.
+ * metricsMinutes: chu kỳ (phút) yêu cầu agent gửi CPU / RAM / uptime (nhóm f). Đặt 0 để tắt.
+ * collectMode: "groups" (mặc định từ v1.0.46: chia 3 nhóm f / w / s theo lịch riêng) hoặc "single" (như v1.0.37: một script đủ mọi số liệu mỗi chu kỳ).
+ * staticDays (mặc định [1,4] = thứ Hai và thứ Năm), staticAt ("16:00"): lịch thu nhóm tĩnh (CPU, card, màn hình, BitLocker); slowAt ("15:00"): lịch hằng ngày của nhóm đổi chậm (ổ đĩa).
+ * spreadMinutes (mặc định 90): mỗi máy bị lệch một khoảng riêng (theo hash id) trong ngần này phút sau mốc slowAt / staticAt để các máy không cùng chạy một lúc.
  *
  * Giờ làm việc và máy "luôn bật" (phân biệt tắt máy bình thường với mất kết nối bất thường):
  *   workHours (mặc định "08:00-17:00"), workDays (0 = Chủ nhật ... 6 = Thứ bảy; mặc định [1,2,3,4,5,6] tức thứ Hai đến thứ Bảy),
@@ -173,9 +176,11 @@ module.exports.itdashboard = function (parent) {
             keepDays: num(c.keepDays != null ? c.keepDays : c.keepdays, 7, 1, 30),
             metricsMinutes: num(c.metricsMinutes != null ? c.metricsMinutes : c.metricsminutes, 10, 0, 1440),
             utcOffsetMinutes: num(c.utcOffsetMinutes, 420, -720, 840),
-            collectMode: (c.collectMode === 'groups') ? 'groups' : 'single',   // 'single' (mặc định): như v1.0.37, mỗi lần xin đủ mọi số liệu trong một tiến trình; 'groups': chia 3 nhóm theo lịch riêng
+            collectMode: (c.collectMode === 'single') ? 'single' : 'groups',   // 'groups' (mặc định từ v1.0.46): chia 3 nhóm theo lịch riêng; 'single': như v1.0.37, mỗi lần xin đủ mọi số liệu trong một tiến trình
             slowAt: parseHM(c.slowAt, 15 * 60),       // nhóm đổi chậm (ổ đĩa, Defender, chờ khởi động lại, tường lửa Linux): mỗi ngày lúc này
             staticAt: parseHM(c.staticAt, 16 * 60),   // nhóm tĩnh (CPU, card màn hình, màn hình, loại máy, BitLocker): mỗi ngày lúc này
+            staticDays: (Array.isArray(c.staticDays) && c.staticDays.length) ? parseDays(c.staticDays) : [1, 4],   // ngày trong tuần thu nhóm tĩnh (0 = Chủ nhật): mặc định thứ Hai và thứ Năm
+            spreadMinutes: num(c.spreadMinutes, 90, 0, 600),
             work: parseWork(c.workHours),
             workDays: parseDays(c.workDays),
             alwaysOnMinutes: num(c.alwaysOnMinutes, 3, 1, 1440),
@@ -332,11 +337,14 @@ module.exports.itdashboard = function (parent) {
             mx[id] = mergeMetrics(mx[id], cleanMetrics(command), gg, command);
             if (mxErr[id]) { var ci; for (ci = 0; ci < gg.length; ci++) delete mxErr[id][gg.charAt(ci)]; }
             mxStat.received++; mxStat.lastReceived = Date.now();
+            var mm = miss[id]; if (mm) { var mk; for (mk = 0; mk < gg.length; mk++) mm[gg.charAt(mk)] = 0; }   // đọc được rồi thì thôi lùi lịch
             saveMxSoon();
         } catch (e) { }
     };
     // ask[id] = { f, w, s }: lần cuối server xin từng nhóm (để không xin dồn dập khi agent chưa trả lời)
     var ask = {};
+    // miss[id] = { w, s }: số lần liên tiếp đã xin nhóm đó mà agent chưa trả lời hoặc báo lỗi (để lùi lịch, xem BACKOFF_MIN)
+    var miss = {};
     function requestMetrics(agent, id, groups) {
         try {
             if (!agent || typeof agent.send !== 'function') return;
@@ -344,7 +352,14 @@ module.exports.itdashboard = function (parent) {
             if (getCfg().collectMode === 'groups') msg.groups = groups; else groups = 'fws';   // chế độ single: không gửi 'groups' (agent chạy đủ mọi nhóm một lượt)
             agent.send(JSON.stringify(msg));
             mxStat.sent++;
-            if (id) { var a = ask[id] || (ask[id] = {}), now = Date.now(), k; for (k = 0; k < groups.length; k++) a[groups.charAt(k)] = now; }
+            if (id) {
+                var a = ask[id] || (ask[id] = {}), ms = miss[id] || (miss[id] = {}), mo = mx[id] || {}, now = Date.now(), k, gk, isG = getCfg().collectMode === 'groups';
+                for (k = 0; k < groups.length; k++) {
+                    gk = groups.charAt(k);
+                    if (isG && gk !== 'f' && a[gk] && a[gk] > (mo['t' + gk] || 0)) ms[gk] = (ms[gk] || 0) + 1;   // lần xin trước chưa có kết quả
+                    a[gk] = now;
+                }
+            }
         } catch (e) { }
     }
     // Mốc gần nhất (UTC ms) đã qua của giờ hh:mm theo múi giờ utcOffsetMinutes
@@ -353,32 +368,68 @@ module.exports.itdashboard = function (parent) {
         if (b > local) b -= 86400000;
         return b - off * 60000;
     }
-    // Agent vừa kết nối xong thì xin đủ cả ba nhóm sau ít giây
+    // Hash ổn định của id máy -> số trong [0,1): dùng để rải lịch, tránh cả đội máy cùng chạy một lúc
+    function nodeHash(id) { var h = 7, i; id = String(id); for (i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return (h % 1000) / 1000; }
+    // Mốc gần nhất đã qua của giờ hh:mm vào một trong các ngày `days` (0 = Chủ nhật), theo múi giờ off
+    function lastWeekdayBoundary(now, hm, off, days) {
+        var b = lastBoundary(now, hm, off), k;
+        for (k = 0; k < 8; k++) {
+            if (days.indexOf(new Date(b + off * 60000).getUTCDay()) >= 0) return b;
+            b -= 86400000;
+        }
+        return b;
+    }
+    var BACKOFF_MIN = [5, 30, 120, 1440];   // chờ bao lâu mới xin lại nhóm w / s mà lần trước agent chưa trả lời hoặc báo lỗi: 5 phút, 30 phút, 2 giờ, rồi 24 giờ
+    // Chế độ 'groups': các nhóm cần xin cho máy này lúc now. connect = true khi máy vừa kết nối (luôn xin nhóm f).
+    //  f: mỗi metricsMinutes phút.
+    //  w: mỗi ngày sau mốc slowAt; s: vào các ngày staticDays sau mốc staticAt. Mỗi máy lệch một khoảng riêng (nodeHash * spreadMinutes) sau mốc.
+    //  Máy chưa có dữ liệu nhóm đó thì xin ngay. Xin hụt thì lùi lịch theo BACKOFF_MIN thay vì thử lại liên tục.
+    function dueGroups(id, now, cfg, connect) {
+        var m = mx[id] || {}, a = ask[id] || (ask[id] = {}), ms = miss[id] || {}, g = '', iv = cfg.metricsMinutes * 60000;
+        var h = nodeHash(id), sp = cfg.spreadMinutes * 60000, k, key, b, t, wait;
+        if (iv > 0) {
+            if (!a.f && !connect) a.f = now - iv + Math.floor(h * iv);   // lần xin đầu không qua đường kết nối: rải đều trong chu kỳ
+            if (connect || now - (a.f || 0) >= iv) g += 'f';
+        }
+        for (k = 0; k < 2; k++) {
+            key = k === 0 ? 'w' : 's';
+            b = (key === 'w') ? lastBoundary(now, cfg.slowAt, cfg.utcOffsetMinutes) : lastWeekdayBoundary(now, cfg.staticAt, cfg.utcOffsetMinutes, cfg.staticDays);
+            t = m['t' + key] || 0;
+            if (t && !(t < b && now >= b + h * sp)) continue;   // chưa có dữ liệu: xin ngay; có rồi: chỉ xin khi đã qua mốc cộng độ lệch riêng của máy
+            wait = BACKOFF_MIN[Math.min(ms[key] || 0, BACKOFF_MIN.length - 1)] * 60000;
+            if (a[key] && now - a[key] < wait) continue;
+            g += key;
+        }
+        return g;
+    }
+    // Agent vừa kết nối xong: sau ít giây xin nhóm f, và nhóm w / s nếu đang cần (chế độ single thì xin đủ ba nhóm)
     obj.hook_agentCoreIsStable = function (myparent, gp) {
         try {
             if (getCfg().metricsMinutes <= 0) return;
             var id = myparent && myparent.dbNodeKey;
-            var t = setTimeout(function () { requestMetrics(myparent, id, 'fws'); }, 15000);
+            var t = setTimeout(function () {
+                try {
+                    var cfg = getCfg(), g;
+                    if (cfg.collectMode !== 'groups') g = 'fws';
+                    else g = (typeof id === 'string') ? dueGroups(id, Date.now(), cfg, true) : 'f';
+                    if (g) requestMetrics(myparent, id, g);
+                } catch (e) { }
+            }, 15000);
             if (t.unref) t.unref();
         } catch (e) { }
     };
     var collectorStarted = false;
-    // Mỗi phút xét từng agent đang online: nhóm f xin mỗi metricsMinutes phút; nhóm w / s xin khi chưa có số liệu kể từ mốc
-    // slowAt / staticAt gần nhất (kể cả máy bật sau giờ đó); chưa trả lời thì thử lại sau 5 phút.
+    // Mỗi phút xét từng agent đang online (xem dueGroups). Chế độ single: chỉ xin đủ ba nhóm mỗi metricsMinutes phút.
     function startCollector() {
         if (collectorStarted) return; collectorStarted = true;
         if (getCfg().metricsMinutes <= 0) return;
         var iv = setInterval(function () {
             try {
                 var cfg = getCfg(), now = Date.now(), wsa = (obj.meshServer.webserver && obj.meshServer.webserver.wsagents) || {};
-                var bw = lastBoundary(now, cfg.slowAt, cfg.utcOffsetMinutes), bs = lastBoundary(now, cfg.staticAt, cfg.utcOffsetMinutes);
                 Object.keys(wsa).forEach(function (id) {
-                    var m = mx[id] || {}, a = ask[id] || (ask[id] = {}), g = '';
-                    if (cfg.metricsMinutes > 0 && now - (a.f || 0) >= cfg.metricsMinutes * 60000) g += 'f';
-                    if (cfg.collectMode === 'groups') {
-                        if ((m.tw || 0) < bw && now - (a.w || 0) >= 300000) g += 'w';
-                        if ((m.ts || 0) < bs && now - (a.s || 0) >= 300000) g += 's';
-                    }
+                    var g = '';
+                    if (cfg.collectMode === 'groups') g = dueGroups(id, now, cfg, false);
+                    else if (cfg.metricsMinutes > 0 && now - ((ask[id] || {}).f || 0) >= cfg.metricsMinutes * 60000) g = 'f';
                     if (g) requestMetrics(wsa[id], id, g);
                 });
             } catch (e) { }
@@ -639,6 +690,37 @@ module.exports.itdashboard = function (parent) {
         return out;
     }
 
+    // ---- Defender: từ v1.0.46 lấy từ bản ghi node (MeshCentral tự cập nhật: n.defender, n.av) nên agent không phải chạy Get-MpComputerStatus nữa ----
+    // Trả về { dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: 'Normal' | 'Passive' } hoặc null khi bản ghi không có dữ liệu Defender
+    function defenderFromRecord(n) {
+        try {
+            var df = n && n.defender;
+            if (!df || typeof df !== 'object') return null;
+            var o = {}, m, i, other = false, av = Array.isArray(n.av) ? n.av : [];
+            if (typeof df.RealTimeProtection === 'boolean') o.dr = df.RealTimeProtection;
+            m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.\d+)?(?:([+-])(\d{3}))?/.exec(String(df.AntivirusSignatureLastUpdated || ''));   // định dạng WMI: yyyymmddHHMMSS.ffffff+UUU (UUU = phút lệch UTC)
+            if (m) {
+                var off = m[7] ? (m[7] === '-' ? -1 : 1) * Number(m[8]) : 0;
+                var days = Math.floor((Date.now() - (Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - off * 60000)) / 86400000);
+                if (days >= 0 && days <= 36500) o.da = days;
+            }
+            if (o.dr === undefined && o.da === undefined) return null;
+            for (i = 0; i < av.length; i++) { if (av[i] && av[i].enabled && !/defender/i.test(String(av[i].product || ''))) other = true; }
+            o.dm = other ? 'Passive' : 'Normal';   // có phần mềm diệt virus khác đang bật thì Defender chỉ là phụ
+            return o;
+        } catch (e) { return null; }
+    }
+    function withDefender(m, n, os, cfg) {
+        if (!m || cfg.collectMode !== 'groups' || !os || os.fam !== 'windows') return m;
+        var dd = defenderFromRecord(n);
+        if (!dd) return m;
+        var o = {}, k;
+        Object.keys(m).forEach(function (kk) { o[kk] = m[kk]; });
+        o.s = {}; if (m.s) Object.keys(m.s).forEach(function (kk) { o.s[kk] = m.s[kk]; });
+        for (k in dd) if (Object.prototype.hasOwnProperty.call(dd, k)) o.s[k] = dd[k];
+        return o;
+    }
+
     // ---- Dựng dữ liệu trả về cho từng người dùng ----
     function build(user, nodes) {
         var meshes = (obj.meshServer.webserver && obj.meshServer.webserver.meshes) || {};
@@ -672,7 +754,7 @@ module.exports.itdashboard = function (parent) {
                 ag: (isFinite(agv) && agv > 0) ? agv : null,
                 agd: isFinite(agd) ? agd : 0, agc: agc,
                 lan: n._lan || [],
-                mx: mx[n._id] || null,
+                mx: withDefender(mx[n._id] || null, n, os, cfg),
                 ak: ask[n._id] || null,       // lần cuối server gửi yêu cầu từng nhóm cho máy này {f,w,s}
                 mxe: mxErr[n._id] || null,   // lỗi đọc từng nhóm lần gần nhất (chẩn đoán)
                 core: (n.agent && n.agent.core) ? String(n.agent.core).slice(0, 40) : '',   // bản core agent đang chạy
@@ -740,9 +822,9 @@ module.exports.itdashboard = function (parent) {
                                 });
                             }
                         } catch (e) { }
-                        return { name: n.name, lan: n._lan || null, metrics: mx[n._id] || null, err: mxErr[n._id] || null, record: rec, live: live };
+                        return { name: n.name, lan: n._lan || null, metrics: mx[n._id] || null, err: mxErr[n._id] || null, miss: miss[n._id] || null, asked: ask[n._id] || null, record: rec, live: live };
                     });
-                    res.json({ metricsMinutes: getCfg().metricsMinutes, requestsSent: mxStat.sent, reportsReceived: mxStat.received, reportErrors: mxStat.errors, lastReportAt: mxStat.lastReceived || null, devices: dbg });
+                    res.json({ metricsMinutes: getCfg().metricsMinutes, collectMode: getCfg().collectMode, requestsSent: mxStat.sent, reportsReceived: mxStat.received, reportErrors: mxStat.errors, lastReportAt: mxStat.lastReceived || null, devices: dbg });
                 });
             }
             res.type('html').send(getPage());

@@ -27,20 +27,20 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 
 ## CPU, RAM, ổ đĩa, uptime
 Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCentral tự nạp module này vào agent khi khởi động, nên **sau khi cập nhật plugin phải restart MeshCentral**; agent nhận module khi kết nối lại.
-- **Chế độ thu thập** (`collectMode`): mặc định `"single"` — hoạt động như v1.0.37: mỗi `metricsMinutes` phút (và 15 giây sau khi máy kết nối) server xin đủ mọi số liệu, agent đọc tất cả trong **một** tiến trình và gửi **một** gói (script Windows giống hệt v1.0.37). Đặt `"collectMode": "groups"` để dùng lịch theo nhóm mô tả ngay bên dưới (thử nghiệm: một số máy có thể không gửi được số liệu liên tục).
-- Ở chế độ `groups`, số liệu chia **3 nhóm**, server xin từng nhóm theo lịch riêng (agent chỉ đọc và gửi nhóm được xin):
+- **Chế độ thu thập** (`collectMode`): mặc định từ v1.0.46 là `"groups"`: chia số liệu thành 3 nhóm, mỗi nhóm một lịch và một tiến trình riêng để mỗi 10 phút máy chỉ đọc phần nhẹ. Đặt `"collectMode": "single"` để quay lại cách của v1.0.37: mỗi `metricsMinutes` phút (và 15 giây sau khi máy kết nối) server xin đủ mọi số liệu, agent đọc tất cả trong **một** tiến trình và gửi **một** gói.
+- Ở chế độ `groups`, server xin từng nhóm theo lịch riêng (agent chỉ đọc và gửi nhóm được xin):
 
   | Nhóm | Dữ liệu | Khi nào thu |
   |---|---|---|
   | Đổi liên tục (`f`) | % CPU, RAM tổng/đang dùng, uptime | Khi kết nối, rồi mỗi `metricsMinutes` phút (mặc định 10) |
-  | Đổi chậm (`w`) | Ổ đĩa, Defender, chờ khởi động lại, tường lửa Linux | Khi kết nối, rồi mỗi ngày lúc `slowAt` (mặc định 15:00) |
-  | Tĩnh (`s`) | Tên CPU, số nhân/luồng, card màn hình, màn hình, loại máy, BitLocker | Khi kết nối, rồi mỗi ngày lúc `staticAt` (mặc định 16:00) |
+  | Đổi chậm (`w`) | Ổ đĩa, chờ khởi động lại, tường lửa Linux | Khi kết nối nếu chưa có dữ liệu, rồi mỗi ngày sau `slowAt` (mặc định 15:00) |
+  | Tĩnh (`s`) | Tên CPU, số nhân/luồng, card màn hình, màn hình, loại máy, BitLocker | Khi kết nối nếu chưa có dữ liệu, rồi mỗi tuần 2 lần vào `staticDays` (mặc định thứ Hai và thứ Năm) sau `staticAt` (mặc định 16:00) |
 
-  Giờ tính theo `utcOffsetMinutes` (mặc định UTC+7). Máy nào chưa có số liệu kể từ mốc gần nhất (ví dụ bật máy sau 15:00) sẽ được xin ngay; chưa trả lời thì thử lại sau 5 phút. Agent chạy **từng nhóm bằng một tiến trình riêng** (lần lượt liên tục → đổi chậm → tĩnh) và gửi ngay khi xong, nên nhóm nào chậm hoặc lỗi không làm mất dữ liệu nhóm khác; nhóm lỗi hoặc quá 45 giây (Windows) / 20 giây (Linux) thì agent gửi thông báo lỗi để server ghi lại (xem `err` trong trang chẩn đoán). Server chỉ ghi đè các trường của nhóm vừa nhận, nhóm khác giữ nguyên và mỗi nhóm có mốc thời gian riêng. Số liệu nhóm liên tục coi là cũ sau 30 phút (3 chu kỳ); nhóm đổi chậm coi là cũ sau 36 giờ.
+  Giờ tính theo `utcOffsetMinutes` (mặc định UTC+7). **Rải lịch:** mỗi máy bị lệch một khoảng cố định riêng (hash của id máy) trong `spreadMinutes` phút (mặc định 90) sau mốc `slowAt` / `staticAt`, nên các máy không chạy cùng một lúc. **Lùi lịch:** nhóm `w` / `s` mà agent chưa trả lời hoặc báo lỗi sẽ được xin lại sau 5 phút, rồi 30 phút, 2 giờ, và cuối cùng cách 24 giờ (trước đây thử lại mỗi 5 phút mãi mãi). Khi máy kết nối, server chỉ xin thêm nhóm `w` / `s` nếu máy đang thiếu dữ liệu đó. **Defender** không còn do agent đọc: server lấy từ bản ghi node của MeshCentral (`defender`, `av`), nên chỉ tính cho máy có bản ghi đó. Agent chạy **từng nhóm bằng một tiến trình riêng** (lần lượt liên tục → đổi chậm → tĩnh) và gửi ngay khi xong; nhóm lỗi hoặc quá 45 giây (Windows) / 20 giây (Linux) thì agent gửi thông báo lỗi để server ghi lại (xem `err` và `miss` trong trang chẩn đoán). Server chỉ ghi đè các trường của nhóm vừa nhận, nhóm khác giữ nguyên và mỗi nhóm có mốc thời gian riêng. Số liệu nhóm liên tục coi là cũ sau 30 phút (3 chu kỳ); nhóm đổi chậm coi là cũ sau 36 giờ.
 - Windows đọc qua PowerShell (CIM), Linux đọc `/proc`, `df` và `/sys` (số nhân vật lý lấy từ `/sys/devices/system/cpu/*/topology`, số luồng từ `nproc`). macOS chưa hỗ trợ.
 - Chỉ đọc số liệu tổng quát; không đọc tiến trình, tệp hay dữ liệu người dùng.
 - Số liệu lưu ở `itdashboard-metrics.json` trong thư mục dữ liệu của MeshCentral (giữ tối đa 400 ngày kể từ lần nhận cuối). Máy offline vẫn hiện thông tin gần nhất (CPU, card màn hình, màn hình, loại máy, ổ đĩa...). Dữ liệu tĩnh và đổi chậm chỉ bị thay khi agent đọc được giá trị hợp lệ mới: đọc lỗi hoặc kết quả rỗng thì giữ giá trị cũ (riêng danh sách màn hình, agent báo rõ là rỗng thì xóa; trạng thái Defender/tường lửa được cập nhật theo lần đọc mới).
-- Module cũng đọc: Windows Defender (bảo vệ thời gian thực, tuổi mẫu virus, chế độ chạy), BitLocker ổ C: (không có trên Windows Home) và trạng thái chờ khởi động lại (Windows; Linux Debian/Ubuntu/Mint).
+- Module cũng đọc: BitLocker ổ C: (không có trên Windows Home) và trạng thái chờ khởi động lại (Windows; Linux Debian/Ubuntu/Mint). Trạng thái Windows Defender (bảo vệ thời gian thực, tuổi mẫu virus, chế độ chạy) lấy từ bản ghi node của MeshCentral.
 - Nhóm **Sức khỏe máy** cảnh báo khi: ổ đĩa còn dưới 15% hoặc dưới 10 GB; RAM dùng từ 90%; chờ khởi động lại; chạy liên tục từ 30 ngày; Defender (khi là phần mềm diệt virus chính) tắt bảo vệ thời gian thực hoặc mẫu virus cũ từ 7 ngày. Chỉ xét máy đang online có số liệu mới (nhóm liên tục: RAM, chạy liên tục; nhóm đổi chậm: ổ đĩa, chờ khởi động lại, Defender).
 - BitLocker chỉ hiển thị và lọc (không tính là cảnh báo) vì nhiều đơn vị không bắt buộc mã hóa ổ đĩa.
 - Chưa kiểm tra: bản vá cụ thể (KB), EDR của bên thứ ba, phần mềm cài đặt.
@@ -86,7 +86,7 @@ Dùng chức năng in của trình duyệt (Ctrl+P, chọn "Lưu dạng PDF"). T
 
 ```json
 "settings": { "plugins": { "enabled": true,
-  "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "collectMode": "single", "slowAt": "15:00", "staticAt": "16:00" } } }
+  "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "collectMode": "groups", "slowAt": "15:00", "staticAt": "16:00", "staticDays": [1, 4], "spreadMinutes": 90 } } }
 ```
 - `offlineDays`: ngưỡng coi là "offline lâu" (mặc định 7)
 - `sampleMinutes`: chu kỳ ghi mẫu cho biểu đồ (mặc định 5)
@@ -94,8 +94,9 @@ Dùng chức năng in của trình duyệt (Ctrl+P, chọn "Lưu dạng PDF"). T
 - `workHours` (mặc định `"08:00-17:00"`), `workDays` (0 = Chủ nhật ... 6 = Thứ bảy; mặc định `[1,2,3,4,5,6]`, tức thứ Hai đến thứ Bảy), `utcOffsetMinutes` (mặc định 420 = UTC+7): giờ làm việc dùng cho biểu đồ (vùng xám và mục "Thấp nhất")
 - `restartGraceMinutes` (15). Các tùy chọn `alwaysOnMinutes`, `officeOfflineMinutes`, `endGraceMinutes`, `alwaysOnTags` không còn tác dụng.
 - `metricsMinutes`: chu kỳ (phút) lấy nhóm **đổi liên tục** (CPU %, RAM, uptime) từ agent (mặc định 10, đặt 0 để tắt toàn bộ việc thu thập từ agent)
-- `collectMode`: `"single"` (mặc định, như v1.0.37) hoặc `"groups"` (chia nhóm; `slowAt`/`staticAt` chỉ có tác dụng ở chế độ này)
-- `slowAt` (mặc định `"15:00"`): giờ hằng ngày thu nhóm **đổi chậm** (ổ đĩa, Defender, chờ khởi động lại, tường lửa Linux); `staticAt` (mặc định `"16:00"`): giờ hằng ngày thu nhóm **tĩnh** (CPU, card màn hình, màn hình, loại máy, BitLocker). Định dạng `HH:MM`, theo `utcOffsetMinutes`. Cả hai nhóm còn được thu mỗi khi máy kết nối
+- `collectMode`: `"groups"` (mặc định từ v1.0.46) hoặc `"single"` (như v1.0.37, một script đủ mọi số liệu mỗi chu kỳ; `slowAt`/`staticAt`/`staticDays`/`spreadMinutes` chỉ có tác dụng ở chế độ `groups`). **Nếu config.json của MeshCentral đang ghi `"collectMode": "single"` thì phải đổi thành `"groups"` hoặc xóa dòng đó.**
+- `slowAt` (mặc định `"15:00"`): giờ hằng ngày thu nhóm **đổi chậm** (ổ đĩa, chờ khởi động lại, tường lửa Linux). `staticAt` (mặc định `"16:00"`) và `staticDays` (mặc định `[1, 4]` = thứ Hai và thứ Năm; 0 = Chủ nhật): giờ và các ngày trong tuần thu nhóm **tĩnh** (CPU, card màn hình, màn hình, loại máy, BitLocker). Định dạng `HH:MM`, theo `utcOffsetMinutes`. Cả hai nhóm còn được thu khi máy kết nối mà chưa có dữ liệu
+- `spreadMinutes` (mặc định 90, 0 = không rải): khoảng lệch tối đa, theo từng máy, sau mốc `slowAt` / `staticAt`
 
 Lịch sử lưu ở `meshcentral-data/itdashboard-state.json`. Nhớ backup cùng `meshcentral-data`.
 

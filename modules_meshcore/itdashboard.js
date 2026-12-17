@@ -53,7 +53,7 @@ function cleanGpuList(arr) {
 // ---------- Nhóm số liệu ----------
 // Server xin theo nhóm (trường "groups" của lệnh collect), agent chỉ đọc và gửi nhóm được xin:
 //   f = đổi liên tục (CPU %, RAM, uptime)
-//   w = đổi chậm (ổ đĩa, Defender, chờ khởi động lại; Linux: tường lửa)
+//   w = đổi chậm (ổ đĩa, chờ khởi động lại; Linux: tường lửa). Defender do server lấy từ bản ghi node
 //   s = tĩnh (tên CPU, card màn hình, màn hình, loại máy, BitLocker)
 function normGroups(g) {
     var out = '', k, src = String(g == null ? 'fws' : g);
@@ -254,9 +254,7 @@ var WIN_PARTS = {
        "$r.c=[int]$c;$r.mt=[int64]$o.TotalVisibleMemorySize*1024;$r.mf=[int64]$o.FreePhysicalMemory*1024;" +
        "$r.u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;",
     w: "$r.d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
-       // Chỉ hỏi Defender khi dịch vụ WinDefend đang chạy (tắt / dùng AV khác thì Get-MpComputerStatus lỗi hoặc chậm, làm cả lượt thu thập quá hạn)
-       // dr: bảo vệ thời gian thực, da: tuổi mẫu virus (ngày), dm: chế độ chạy (Normal/Passive...) của Windows Defender
-       "try{if((Get-Service WinDefend -ErrorAction Stop).Status -eq 'Running'){$m=Get-MpComputerStatus -ErrorAction Stop;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}}catch{};" +
+       // Defender: từ v1.0.46 không đọc trên agent nữa (Get-MpComputerStatus nặng nhất); server lấy từ bản ghi node của MeshCentral (n.defender, n.av)
        // rb: đang chờ khởi động lại để hoàn tất cập nhật
        "$s.rb=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending')-or(Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'));",
     s: // g: tên card màn hình kèm VRAM. WMI AdapterRAM chỉ có 32 bit (tối đa 4 GB) nên ưu tiên giá trị 64 bit trong registry của driver
@@ -284,7 +282,7 @@ var WIN_LEGACY = "$o=Get-CimInstance Win32_OperatingSystem;$c=(Get-CimInstance W
 
 function winScript(groups) {
     if (groups === 'fws') return WIN_LEGACY;
-    var g = normGroups(groups), out = '$r=@{};$s=@{};', k;
+    var g = normGroups(groups), out = '$ProgressPreference=\'SilentlyContinue\';$r=@{};$s=@{};', k;
     for (k = 0; k < g.length; k++) out += WIN_PARTS[g.charAt(k)];
     return out + 'if($s.Count -gt 0){$r.s=$s};$r|ConvertTo-Json -Compress -Depth 4';
 }
