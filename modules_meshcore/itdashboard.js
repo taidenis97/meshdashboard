@@ -279,7 +279,11 @@ var WIN_PARTS = {
        "$p=@(Get-CimInstance Win32_Processor);$r.cn=[string]$p[0].Name;$r.cc=[int]($p|Measure-Object NumberOfCores -Sum).Sum;$r.ct=[int]($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;"
 };
 
+// Script Windows NGUYÊN VĂN của v1.0.37 (một tiến trình, một gói) - chế độ 'single'
+var WIN_LEGACY = "$o=Get-CimInstance Win32_OperatingSystem;$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;$d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});$vr=@{};try{Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue|ForEach-Object{$p=Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;$q=$p.'HardwareInformation.qwMemorySize';if($q -is [byte[]]){$q=[BitConverter]::ToInt64(([byte[]]($q+(,0*8)))[0..7],0)};if($p.DriverDesc -and $q){$vr[[string]$p.DriverDesc]=[int64]$q}}}catch{};$g=@(Get-CimInstance Win32_VideoController|ForEach-Object{$n=[string]$_.Name;if($n -and $n -notmatch 'Remote Display'){$v=[int64]$vr[$n];if($v -le 0){$a=[int64]$_.AdapterRAM;if($a -gt 0 -and $a -lt 4290000000){$v=$a}};if($v -gt 0){$gb=[math]::Round($v/1GB,1);\"$n ($gb GB)\"}else{$n}}});$s=@{};try{if((Get-Service WinDefend -ErrorAction Stop).Status -eq 'Running'){$m=Get-MpComputerStatus -ErrorAction Stop;$s.dr=[bool]$m.RealTimeProtectionEnabled;$s.da=[int]$m.AntivirusSignatureAge;$s.dm=[string]$m.AMRunningMode}}catch{};try{$v=Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='C:'\";if($v){$s.bl=[int]$v.ProtectionStatus}}catch{};$s.rb=[bool]((Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending')-or(Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired'));$mo=@();try{$f={param($a) -join @($a|Where-Object{$_ -ne 0}|ForEach-Object{[char]$_})};$bp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue|ForEach-Object{$bp[[string]$_.InstanceName]=$_};$cp=@{};Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorConnectionParams -ErrorAction SilentlyContinue|ForEach-Object{$cp[[string]$_.InstanceName]=$_};$mo=@(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID -ErrorAction SilentlyContinue|Where-Object{$_.Active}|ForEach-Object{$k=[string]$_.InstanceName;$w=0;$h=0;if($bp[$k]){$w=[int]$bp[$k].MaxHorizontalImageSize;$h=[int]$bp[$k].MaxVerticalImageSize};$z=0;if($w -gt 0 -and $h -gt 0){$z=[math]::Round([math]::Sqrt($w*$w+$h*$h)/2.54,1)};$t=-1;if($cp[$k]){$t=[int64]$cp[$k].VideoOutputTechnology};@{m=(& $f $_.ManufacturerName);n=(& $f $_.UserFriendlyName);s=(& $f $_.SerialNumberID);y=[int]$_.YearOfManufacture;z=$z;t=$t}})}catch{};$ch=@();$bt=0;$vm=$false;$pt=0;try{$cs=Get-CimInstance Win32_ComputerSystem;$pt=[int]$cs.PCSystemType;$vm=[bool](([string]$cs.Manufacturer+' '+[string]$cs.Model) -match 'Virtual|VMware|KVM|QEMU|Xen|Bochs|Parallels|innotek|Red Hat')}catch{};try{$ch=@((Get-CimInstance Win32_SystemEnclosure).ChassisTypes|ForEach-Object{[int]$_})}catch{};try{$bt=@(Get-CimInstance Win32_Battery).Count}catch{};$p=@(Get-CimInstance Win32_Processor);$cn=[string]$p[0].Name;$cc=($p|Measure-Object NumberOfCores -Sum).Sum;$ct=($p|Measure-Object NumberOfLogicalProcessors -Sum).Sum;@{c=[int]$c;mo=$mo;ch=$ch;bt=[int]$bt;vm=$vm;pt=$pt;cn=$cn;cc=[int]$cc;ct=[int]$ct;mt=[int64]$o.TotalVisibleMemorySize*1024;mf=[int64]$o.FreePhysicalMemory*1024;u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;d=$d;g=$g;s=$s}|ConvertTo-Json -Compress -Depth 4";
+
 function winScript(groups) {
+    if (groups === 'fws') return WIN_LEGACY;
     var g = normGroups(groups), out = '$r=@{};$s=@{};', k;
     for (k = 0; k < g.length; k++) out += WIN_PARTS[g.charAt(k)];
     return out + 'if($s.Count -gt 0){$r.s=$s};$r|ConvertTo-Json -Compress -Depth 4';
@@ -323,6 +327,7 @@ function parseWindows(text, groups) {
 // Nhóm lỗi hoặc quá hạn thì gửi thông báo lỗi {groups, err} để server ghi lại phục vụ chẩn đoán.
 var queue = '';            // nhóm đang chờ chạy (không trùng lặp, đúng thứ tự f, w, s)
 var cur = '';              // nhóm đang chạy
+var wantAll = false;       // có yêu cầu kiểu cũ (không có 'groups'): chạy cả ba nhóm trong một tiến trình và gửi một gói
 
 function send(mesh, data) {
     if (!mesh) return;
@@ -363,7 +368,9 @@ function runOne(parent, g) {
 }
 
 function next(parent) {
-    if (running || !queue) return;
+    if (running) return;
+    if (wantAll) { wantAll = false; running = true; cur = 'A'; runOne(parent, 'fws'); return; }
+    if (!queue) return;
     var g = queue.charAt(0);
     queue = queue.substring(1);
     running = true; cur = g;
@@ -371,6 +378,7 @@ function next(parent) {
 }
 
 function collect(parent, groups) {
+    if (groups == null) { if (cur !== 'A') wantAll = true; next(parent); return; }   // server ở chế độ 'single'
     var g = normGroups(groups), k, add = '';
     for (k = 0; k < g.length; k++) if (queue.indexOf(g.charAt(k)) < 0 && g.charAt(k) !== cur) add += g.charAt(k);   // đang chạy chính nhóm đó thì không xếp thêm
     if (!add) return;

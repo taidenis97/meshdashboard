@@ -173,6 +173,7 @@ module.exports.itdashboard = function (parent) {
             keepDays: num(c.keepDays != null ? c.keepDays : c.keepdays, 7, 1, 30),
             metricsMinutes: num(c.metricsMinutes != null ? c.metricsMinutes : c.metricsminutes, 10, 0, 1440),
             utcOffsetMinutes: num(c.utcOffsetMinutes, 420, -720, 840),
+            collectMode: (c.collectMode === 'groups') ? 'groups' : 'single',   // 'single' (mặc định): như v1.0.37, mỗi lần xin đủ mọi số liệu trong một tiến trình; 'groups': chia 3 nhóm theo lịch riêng
             slowAt: parseHM(c.slowAt, 15 * 60),       // nhóm đổi chậm (ổ đĩa, Defender, chờ khởi động lại, tường lửa Linux): mỗi ngày lúc này
             staticAt: parseHM(c.staticAt, 16 * 60),   // nhóm tĩnh (CPU, card màn hình, màn hình, loại máy, BitLocker): mỗi ngày lúc này
             work: parseWork(c.workHours),
@@ -339,7 +340,9 @@ module.exports.itdashboard = function (parent) {
     function requestMetrics(agent, id, groups) {
         try {
             if (!agent || typeof agent.send !== 'function') return;
-            agent.send(JSON.stringify({ action: 'plugin', plugin: 'itdashboard', pluginaction: 'collect', groups: groups }));
+            var msg = { action: 'plugin', plugin: 'itdashboard', pluginaction: 'collect' };
+            if (getCfg().collectMode === 'groups') msg.groups = groups; else groups = 'fws';   // chế độ single: không gửi 'groups' (agent chạy đủ mọi nhóm một lượt)
+            agent.send(JSON.stringify(msg));
             mxStat.sent++;
             if (id) { var a = ask[id] || (ask[id] = {}), now = Date.now(), k; for (k = 0; k < groups.length; k++) a[groups.charAt(k)] = now; }
         } catch (e) { }
@@ -372,8 +375,10 @@ module.exports.itdashboard = function (parent) {
                 Object.keys(wsa).forEach(function (id) {
                     var m = mx[id] || {}, a = ask[id] || (ask[id] = {}), g = '';
                     if (cfg.metricsMinutes > 0 && now - (a.f || 0) >= cfg.metricsMinutes * 60000) g += 'f';
-                    if ((m.tw || 0) < bw && now - (a.w || 0) >= 300000) g += 'w';
-                    if ((m.ts || 0) < bs && now - (a.s || 0) >= 300000) g += 's';
+                    if (cfg.collectMode === 'groups') {
+                        if ((m.tw || 0) < bw && now - (a.w || 0) >= 300000) g += 'w';
+                        if ((m.ts || 0) < bs && now - (a.s || 0) >= 300000) g += 's';
+                    }
                     if (g) requestMetrics(wsa[id], id, g);
                 });
             } catch (e) { }
@@ -668,6 +673,7 @@ module.exports.itdashboard = function (parent) {
                 agd: isFinite(agd) ? agd : 0, agc: agc,
                 lan: n._lan || [],
                 mx: mx[n._id] || null,
+                ak: ask[n._id] || null,       // lần cuối server gửi yêu cầu từng nhóm cho máy này {f,w,s}
                 mxe: mxErr[n._id] || null,   // lỗi đọc từng nhóm lần gần nhất (chẩn đoán)
                 core: (n.agent && n.agent.core) ? String(n.agent.core).slice(0, 40) : '',   // bản core agent đang chạy
                 desc: n.desc ? String(n.desc) : '',

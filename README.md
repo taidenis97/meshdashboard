@@ -27,7 +27,8 @@ biểu đồ số máy online 24 giờ / 7 ngày và bảng thiết bị có tì
 
 ## CPU, RAM, ổ đĩa, uptime
 Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCentral tự nạp module này vào agent khi khởi động, nên **sau khi cập nhật plugin phải restart MeshCentral**; agent nhận module khi kết nối lại.
-- Số liệu chia **3 nhóm**, server xin từng nhóm theo lịch riêng (agent chỉ đọc và gửi nhóm được xin):
+- **Chế độ thu thập** (`collectMode`): mặc định `"single"` — hoạt động như v1.0.37: mỗi `metricsMinutes` phút (và 15 giây sau khi máy kết nối) server xin đủ mọi số liệu, agent đọc tất cả trong **một** tiến trình và gửi **một** gói (script Windows giống hệt v1.0.37). Đặt `"collectMode": "groups"` để dùng lịch theo nhóm mô tả ngay bên dưới (thử nghiệm: một số máy có thể không gửi được số liệu liên tục).
+- Ở chế độ `groups`, số liệu chia **3 nhóm**, server xin từng nhóm theo lịch riêng (agent chỉ đọc và gửi nhóm được xin):
 
   | Nhóm | Dữ liệu | Khi nào thu |
   |---|---|---|
@@ -85,7 +86,7 @@ Dùng chức năng in của trình duyệt (Ctrl+P, chọn "Lưu dạng PDF"). T
 
 ```json
 "settings": { "plugins": { "enabled": true,
-  "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "slowAt": "15:00", "staticAt": "16:00" } } }
+  "itdashboard": { "offlineDays": 7, "sampleMinutes": 5, "keepDays": 7, "metricsMinutes": 10, "collectMode": "single", "slowAt": "15:00", "staticAt": "16:00" } } }
 ```
 - `offlineDays`: ngưỡng coi là "offline lâu" (mặc định 7)
 - `sampleMinutes`: chu kỳ ghi mẫu cho biểu đồ (mặc định 5)
@@ -93,6 +94,7 @@ Dùng chức năng in của trình duyệt (Ctrl+P, chọn "Lưu dạng PDF"). T
 - `workHours` (mặc định `"08:00-17:00"`), `workDays` (0 = Chủ nhật ... 6 = Thứ bảy; mặc định `[1,2,3,4,5,6]`, tức thứ Hai đến thứ Bảy), `utcOffsetMinutes` (mặc định 420 = UTC+7): giờ làm việc dùng cho biểu đồ (vùng xám và mục "Thấp nhất")
 - `restartGraceMinutes` (15). Các tùy chọn `alwaysOnMinutes`, `officeOfflineMinutes`, `endGraceMinutes`, `alwaysOnTags` không còn tác dụng.
 - `metricsMinutes`: chu kỳ (phút) lấy nhóm **đổi liên tục** (CPU %, RAM, uptime) từ agent (mặc định 10, đặt 0 để tắt toàn bộ việc thu thập từ agent)
+- `collectMode`: `"single"` (mặc định, như v1.0.37) hoặc `"groups"` (chia nhóm; `slowAt`/`staticAt` chỉ có tác dụng ở chế độ này)
 - `slowAt` (mặc định `"15:00"`): giờ hằng ngày thu nhóm **đổi chậm** (ổ đĩa, Defender, chờ khởi động lại, tường lửa Linux); `staticAt` (mặc định `"16:00"`): giờ hằng ngày thu nhóm **tĩnh** (CPU, card màn hình, màn hình, loại máy, BitLocker). Định dạng `HH:MM`, theo `utcOffsetMinutes`. Cả hai nhóm còn được thu mỗi khi máy kết nối
 
 Lịch sử lưu ở `meshcentral-data/itdashboard-state.json`. Nhớ backup cùng `meshcentral-data`.

@@ -389,6 +389,7 @@ function fmtAt(t) {
   return hm + ' ' + l.dt.getUTCDate() + '/' + (l.dt.getUTCMonth() + 1);
 }
 // Giải thích vì sao máy đang online nhưng số liệu liên tục (CPU %, uptime) không có: mốc nhận từng nhóm, lỗi gần nhất, core agent
+function diagOr(x, other) { return (x.cls === 'on' && x.kind === 'agent') ? diagTip(x) : other; }
 function diagTip(x) {
   var m = x.mx, e = x.mxe || {}, L = [];
   function grp(lbl, ts, k) { return lbl + ': ' + (ts ? fmtTime(ts) : 'chưa có') + (e[k] ? ' · lỗi ' + e[k].m + ' lúc ' + fmtTime(e[k].t) : ''); }
@@ -398,6 +399,8 @@ function diagTip(x) {
     L.push(grp('Đổi chậm (ổ đĩa, Defender, tường lửa)', m.tw || m.t, 'w'));
     L.push(grp('Tĩnh (CPU, GPU, màn hình)', m.ts || m.t, 's'));
   }
+  var a = x.ak || {};
+  L.push('Server đã xin số liệu lần cuối: ' + ((a.f || a.w || a.s) ? ['f', 'w', 's'].map(function (k) { return k + ' ' + (a[k] ? fmtTime(a[k]).split(' ')[0] : '—'); }).join(' · ') : 'chưa xin (từ lúc server khởi động)'));
   if (x.core) L.push('Core agent: ' + x.core + (S.refCore && x.core !== S.refCore ? ' (khác core của đa số máy đang báo số liệu: ' + S.refCore + ' — agent có thể chưa nạp module bản mới)' : ''));
   if (!x.core && !m) L.push('Chưa xác định core agent');
   return L.join('\n');
@@ -452,6 +455,7 @@ function prep() {
     x.gpus = (m && Array.isArray(m.g)) ? m.g : [];
     x.ftype = (m && FTYPE[m.ft]) ? FTYPE[m.ft] : '';   // Laptop / Desktop / Máy ảo
     x.mons = (m && Array.isArray(m.mo)) ? m.mo : [];
+    x.cn_missing = !!(m && !m.cn && !(m.g && m.g.length) && !Array.isArray(m.mo));   // nhóm tĩnh chưa từng về
     if (!m) return;
     var tf = m.tf || m.t, tw = m.tw || m.t;
     x.mxFresh = x.cls === 'on' && (d.generatedAt - tf) < staleMs;
@@ -858,21 +862,21 @@ function renderTable() {
           x.gpus.map(function (gName, idx) {
             return h('div', { class: idx > 0 ? 'muted' : '', style: idx > 0 ? 'font-size:12px' : '', text: gName.replace(/\((R|TM)\)/g, '') });
           }))
-      : h('td', { class: 'muted', title: when, text: '—' });
+      : h('td', { class: 'muted', title: diagOr(x, when), text: '—' });
     // Màn hình kết nối: thông tin tĩnh nên vẫn hiện khi số liệu đã cũ. Mỗi màn hình một dòng: tên, rồi kích thước / cổng kết nối
     var tdMon = (x.mons && x.mons.length)
       ? h('td', { title: x.mons.map(monTitle).join('\n\n') + '\n\n' + when },
           x.mons.map(function (o, idx) {
             return h('div', { style: idx > 0 ? 'margin-top:3px' : '' }, h('div', { class: 'cpun', text: monName(o) }), monMeta(o) ? h('div', { class: 'muted sub', text: monMeta(o) }) : null);
           }))
-      : h('td', { class: 'muted', title: m ? (x.fam === 'windows' || x.fam === 'linux' ? 'Không phát hiện màn hình (máy ảo, chưa cắm màn hình hoặc agent chưa cập nhật module)' : when) : when, text: '—' });
+      : h('td', { class: 'muted', title: m ? (x.fam === 'windows' || x.fam === 'linux' ? (x.cn_missing ? diagTip(x) : 'Không phát hiện màn hình (máy ảo, chưa cắm màn hình hoặc agent chưa cập nhật module)') : when) : diagOr(x, when), text: '—' });
     // CPU (model): thông tin tĩnh nên vẫn hiện khi số liệu đã cũ. Rút gọn "Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz" -> "Intel Core i5-10400 @ 2.90GHz"
     var cpuShort = function (n) { return n.replace(/\((R|TM|tm|r)\)/g, '').replace(/\s+(CPU|Processor)\b/gi, '').replace(/\s+/g, ' ').trim(); };
     var tdCpuName = (m && m.cn)
       ? h('td', { title: m.cn + (m.cc || m.ct ? '\n' + (m.cc ? m.cc + ' nhân' : '') + (m.cc && m.ct ? ' / ' : '') + (m.ct ? m.ct + ' luồng' : '') : '') },
           h('div', { class: 'cpun', text: cpuShort(m.cn) }),
           (m.cc || m.ct) ? h('div', { class: 'muted sub', text: (m.cc ? m.cc + ' nhân' : '') + (m.cc && m.ct ? ' / ' : '') + (m.ct ? m.ct + ' luồng' : '') }) : null)
-      : h('td', { class: 'muted', title: m ? 'Agent chưa gửi thông tin CPU (cần cập nhật module agent và đợi chu kỳ thu thập kế tiếp)' : when, text: '—' });
+      : h('td', { class: 'muted', title: m ? diagOr(x, 'Agent chưa gửi thông tin CPU (cần cập nhật module agent và đợi chu kỳ thu thập kế tiếp)') : diagOr(x, when), text: '—' });
     var tdCpu = (m && x.mxFresh && m.c != null) ? h('td', { title: when }, m.c + '%', meter(m.c, m.c >= 95 ? 'crit' : (m.c >= 85 ? 'warn' : ''))) : none();
     var tdRam = (m && x.ramPct != null) ? h('td', { class: dim, title: when },
       x.ramPct + '%', meter(x.ramPct, x.ramPct >= 95 ? 'crit' : (x.ramPct >= 90 ? 'warn' : '')),
