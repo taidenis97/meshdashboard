@@ -388,6 +388,20 @@ function fmtAt(t) {
   if (l.dayIdx === n.dayIdx - 1) return hm + ' hôm qua';
   return hm + ' ' + l.dt.getUTCDate() + '/' + (l.dt.getUTCMonth() + 1);
 }
+// Giải thích vì sao máy đang online nhưng số liệu liên tục (CPU %, uptime) không có: mốc nhận từng nhóm, lỗi gần nhất, core agent
+function diagTip(x) {
+  var m = x.mx, e = x.mxe || {}, L = [];
+  function grp(lbl, ts, k) { return lbl + ': ' + (ts ? fmtTime(ts) : 'chưa có') + (e[k] ? ' · lỗi ' + e[k].m + ' lúc ' + fmtTime(e[k].t) : ''); }
+  if (!m) L.push('Server chưa nhận được báo cáo nào từ máy này');
+  else {
+    L.push(grp('Đổi liên tục (CPU %, RAM, uptime)', m.tf || m.t, 'f'));
+    L.push(grp('Đổi chậm (ổ đĩa, Defender, tường lửa)', m.tw || m.t, 'w'));
+    L.push(grp('Tĩnh (CPU, GPU, màn hình)', m.ts || m.t, 's'));
+  }
+  if (x.core) L.push('Core agent: ' + x.core + (S.refCore && x.core !== S.refCore ? ' (khác core của đa số máy đang báo số liệu: ' + S.refCore + ' — agent có thể chưa nạp module bản mới)' : ''));
+  if (!x.core && !m) L.push('Chưa xác định core agent');
+  return L.join('\n');
+}
 function fmtTime(t) { return t ? new Date(t).toLocaleString('vi-VN') : '—'; }
 function shortIp(ip) {
   if (!ip) return '';
@@ -465,6 +479,11 @@ function prep() {
       if (m.u > 0 && upDays >= 30) x.resWarn.push('chạy liên tục ' + upDays + ' ngày chưa khởi động lại');
     }
   });
+  // Core agent phổ biến nhất trong các máy đang có số liệu mới = "core chuẩn"; máy khác core chuẩn thường chưa nạp module bản mới
+  var coreCnt = {}, refCore = '';
+  S.devs.forEach(function (x) { if (x.core && x.mxFresh) coreCnt[x.core] = (coreCnt[x.core] || 0) + 1; });
+  Object.keys(coreCnt).forEach(function (k) { if (!refCore || coreCnt[k] > coreCnt[refCore]) refCore = k; });
+  S.refCore = refCore;
   var maxBy = {}, gk = function (x) { return String(x.aid != null ? x.aid : x.fam); };
   var lab = function (v) { return v > 1e11 ? 'Build ' + new Date(v).toLocaleDateString('vi-VN', { timeZone: 'UTC' }) : 'Bản ' + v; };
   S.devs.forEach(function (x) {
@@ -833,7 +852,7 @@ function renderTable() {
   var body = $('tbody'); clear(body);
   shown.forEach(function (x, idx0) {
     var m = x.mx, when = m ? 'Số liệu lúc ' + fmtTime(m.tf || m.t) : 'Chưa nhận được số liệu từ agent',
-        dim = m && !x.mxFresh ? 'muted' : '', none = function () { return h('td', { class: 'muted', title: when, text: '—' }); };
+        dim = m && !x.mxFresh ? 'muted' : '', none = function () { return h('td', { class: 'muted', title: (x.cls === 'on' && x.kind === 'agent') ? diagTip(x) : when, text: '—' }); };
     var tdGpu = (x.gpus && x.gpus.length)
       ? h('td', { title: x.gpus.join('\n') + '\n' + when },
           x.gpus.map(function (gName, idx) {

@@ -668,6 +668,8 @@ module.exports.itdashboard = function (parent) {
                 agd: isFinite(agd) ? agd : 0, agc: agc,
                 lan: n._lan || [],
                 mx: mx[n._id] || null,
+                mxe: mxErr[n._id] || null,   // lỗi đọc từng nhóm lần gần nhất (chẩn đoán)
+                core: (n.agent && n.agent.core) ? String(n.agent.core).slice(0, 40) : '',   // bản core agent đang chạy
                 desc: n.desc ? String(n.desc) : '',
                 aid: (n.agent && n.agent.id != null) ? n.agent.id : null, // loại agent theo nền tảng/kiến trúc
                 sec: sec,

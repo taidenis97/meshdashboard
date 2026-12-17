@@ -43,6 +43,7 @@ Plugin có module chạy trên agent (`modules_meshcore/itdashboard.js`). MeshCe
 - Nhóm **Sức khỏe máy** cảnh báo khi: ổ đĩa còn dưới 15% hoặc dưới 10 GB; RAM dùng từ 90%; chờ khởi động lại; chạy liên tục từ 30 ngày; Defender (khi là phần mềm diệt virus chính) tắt bảo vệ thời gian thực hoặc mẫu virus cũ từ 7 ngày. Chỉ xét máy đang online có số liệu mới (nhóm liên tục: RAM, chạy liên tục; nhóm đổi chậm: ổ đĩa, chờ khởi động lại, Defender).
 - BitLocker chỉ hiển thị và lọc (không tính là cảnh báo) vì nhiều đơn vị không bắt buộc mã hóa ổ đĩa.
 - Chưa kiểm tra: bản vá cụ thể (KB), EDR của bên thứ ba, phần mềm cài đặt.
+- Máy đang online mà ô Tải CPU / Uptime hiện "—" (số liệu liên tục quá 30 phút): rê chuột vào ô đó để xem mốc nhận gần nhất của từng nhóm, lỗi gần nhất (nếu agent có báo) và core agent; core khác với đa số máy đang báo số liệu thường nghĩa là agent chưa nạp module bản mới.
 - Chẩn đoán: `/pluginadmin.ashx?pin=itdashboard&debug=1` (admin toàn quyền) có `requestsSent` / `reportsReceived` / `reportErrors`; mỗi thiết bị có `metrics` (kèm mốc thời gian từng nhóm `tf` liên tục, `tw` đổi chậm, `ts` tĩnh), `err` (nhóm nào lần cuối bị lỗi / quá hạn và lúc nào) và `record.agent.core` (bản core agent đang chạy; số này đổi mỗi khi module plugin hoặc MeshCentral đổi và chỉ cập nhật khi agent kết nối lại). Nếu `requestsSent` tăng mà `reportsReceived` luôn bằng 0 thì agent chưa nạp module hoặc chạy lỗi.
 - Tắt tính năng: đặt `"metricsMinutes": 0`.
 
