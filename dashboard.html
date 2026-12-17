@@ -259,7 +259,8 @@ td.st .dot{margin-right:6px}
           <button type="button" data-r="7d" aria-pressed="false">7 ngày</button>
         </div>
         <div class="range" id="ctype" aria-label="Kiểu biểu đồ">
-          <button type="button" data-c="bar" aria-pressed="true">Cột</button>
+          <button type="button" data-c="area" aria-pressed="true">Vùng</button>
+          <button type="button" data-c="bar" aria-pressed="false">Cột</button>
           <button type="button" data-c="pct" aria-pressed="false">Đường %</button>
           <button type="button" data-c="step" aria-pressed="false">Bậc thang</button>
         </div>
@@ -339,7 +340,7 @@ td.st .dot{margin-right:6px}
 'use strict';
 var API = 'pluginadmin.ashx?pin=itdashboard&data=1';
 var S = { data: null, devs: [], q: '', status: 'all', group: 'all', eol: false, sec: 'all', fam: 'all', res: false, bl: 'all', ag: false,
-          sortKey: 'status', sortDir: 1, tab: 'all', tabUser: false, pageSize: 20, page: 0, printAll: false, range: '24h', chart: 'bar', timer: null };
+          sortKey: 'status', sortDir: 1, tab: 'all', tabUser: false, pageSize: 20, page: 0, printAll: false, range: '24h', chart: 'area', timer: null };
 var $ = function (id) { return document.getElementById(id); };
 
 function h(tag, props) {
@@ -537,6 +538,7 @@ function setFilters(f) {
   if (f.group != null) S.group = f.group;
   $('fStatus').value = S.status; $('fSec').value = S.sec; $('fEol').checked = S.eol; $('fGroup').value = S.group;
   $('fFam').value = S.fam; $('fAg').checked = S.ag; $('fRes').checked = S.res; $('fBl').value = S.bl;
+  if (f.sort) { S.sortKey = f.sort; S.sortDir = 1; renderHead(); }   // ví dụ ô "Đang online": sắp xếp theo Nhóm, trong nhóm theo tên máy
   renderTable();
   $('tablePanel').scrollIntoView({ block: 'start' });
 }
@@ -546,7 +548,7 @@ function renderKpis() {
   // tone: màu chủ đạo của ô; ô cảnh báo có giá trị 0 chuyển sang xám để các ô có vấn đề nổi bật hơn
   var items = [
     { n: c.agent, tone: 'acc', l: 'Thiết bị có agent', s: c.none ? c.none + ' thiết bị không có agent' : d.groups.length + ' nhóm', f: {} },
-    { n: c.on, tone: 'on', dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on' } },
+    { n: c.on, tone: 'on', dot: 'on', l: 'Đang online', s: pct + '% số máy có agent', f: { status: 'on', sort: 'group' } },
     { n: c.off, tone: 'off', dot: 'off', l: 'Offline dưới ' + d.offlineDays + ' ngày', s: 'có thể chỉ tắt máy cuối ngày', f: { status: 'off' } },
     { n: c.offlong, tone: 'lost', dot: 'offlong', l: 'Offline từ ' + d.offlineDays + ' ngày', s: 'cần kiểm tra', f: { status: 'offlong' } },
     { n: c.eol, tone: 'off', l: 'OS hết hỗ trợ', f: { eol: true } },
@@ -635,7 +637,59 @@ function renderTrend() {
     var lb = sv('text', { x: xx, y: H - 8, 'text-anchor': i === 0 ? 'start' : (i === 4 ? 'end' : 'middle') }); lb.textContent = fmtX(tt); svg.append(lb);
   }
   var last = pts[pts.length - 1];
-  if (ct === 'bar') {
+  if (ct === 'area') {
+    // Vùng mượt: trung bình theo khung 15 phút (24 giờ) hoặc 1 giờ (7 ngày), nối bằng đường cong đơn điệu (không vọt quá số liệu thật), nền chuyển màu, rê chuột / chạm để xem từng khung
+    var as = S.range === '24h' ? 900000 : 3600000, na = Math.ceil(span / as), ab = [], ap = [];
+    pts.forEach(function (p) {
+      var k = Math.min(na - 1, Math.floor((p[0] - t0) / as)); if (k < 0) return;
+      var b = ab[k] || (ab[k] = { s: 0, n: 0, mn: 1e9, mx: 0, tot: 0 });
+      b.s += p[1]; b.n++; b.mn = Math.min(b.mn, p[1]); b.mx = Math.max(b.mx, p[1]); b.tot = p[2];
+    });
+    ab.forEach(function (b, k) { if (b) ap.push({ t: t0 + (k + 0.5) * as, v: b.s / b.n, mn: b.mn, mx: b.mx, tot: b.tot }); });
+    if (ap.length === 1) ap.push({ t: ap[0].t + 1, v: ap[0].v, mn: ap[0].mn, mx: ap[0].mx, tot: ap[0].tot });
+    var X = ap.map(function (q) { return x(q.t); }), Y = ap.map(function (q) { return y(q.v); }), n = X.length, md = [], dl = [], j;
+    for (j = 0; j < n - 1; j++) dl[j] = (Y[j + 1] - Y[j]) / (X[j + 1] - X[j]);
+    md[0] = dl[0]; md[n - 1] = dl[n - 2];
+    for (j = 1; j < n - 1; j++) md[j] = (dl[j - 1] * dl[j] <= 0) ? 0 : (dl[j - 1] + dl[j]) / 2;
+    for (j = 0; j < n - 1; j++) {   // giới hạn độ dốc (Fritsch–Carlson) để đường cong không nhô quá các điểm
+      if (dl[j] === 0) { md[j] = 0; md[j + 1] = 0; continue; }
+      var ra = md[j] / dl[j], rb = md[j + 1] / dl[j], sq = ra * ra + rb * rb;
+      if (sq > 9) { var tau = 3 / Math.sqrt(sq); md[j] = tau * ra * dl[j]; md[j + 1] = tau * rb * dl[j]; }
+    }
+    var path = 'M' + X[0].toFixed(1) + ' ' + Y[0].toFixed(1);
+    for (j = 0; j < n - 1; j++) {
+      var dx = (X[j + 1] - X[j]) / 3;
+      path += ' C' + (X[j] + dx).toFixed(1) + ' ' + (Y[j] + md[j] * dx).toFixed(1) + ' ' + (X[j + 1] - dx).toFixed(1) + ' ' + (Y[j + 1] - md[j + 1] * dx).toFixed(1) + ' ' + X[j + 1].toFixed(1) + ' ' + Y[j + 1].toFixed(1);
+    }
+    var defs = sv('defs', {}), grad = sv('linearGradient', { id: 'gTrend', x1: 0, y1: 0, x2: 0, y2: 1 });
+    grad.append(sv('stop', { offset: '0%', style: 'stop-color:var(--on);stop-opacity:.38' }), sv('stop', { offset: '100%', style: 'stop-color:var(--on);stop-opacity:.02' }));
+    defs.append(grad); svg.append(defs);
+    svg.append(sv('path', { d: path + ' L' + X[n - 1].toFixed(1) + ' ' + y(0).toFixed(1) + ' L' + X[0].toFixed(1) + ' ' + y(0).toFixed(1) + ' Z', fill: 'url(#gTrend)' }));
+    var totY = y(last[2]);
+    svg.append(sv('line', { x1: pl, x2: W - pr, y1: totY, y2: totY, stroke: 'var(--ink2)', 'stroke-width': 1, 'stroke-dasharray': '4 4', opacity: 0.55 }));
+    var tl = sv('text', { x: pl + 6, y: totY + 12, 'text-anchor': 'start' }); tl.textContent = 'Tổng ' + last[2] + ' máy'; svg.append(tl);
+    svg.append(sv('path', { d: path, fill: 'none', stroke: 'var(--on)', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    svg.append(sv('circle', { cx: X[n - 1].toFixed(1), cy: Y[n - 1].toFixed(1), r: 7, fill: 'var(--on)', opacity: 0.2 }));
+    svg.append(sv('circle', { cx: X[n - 1].toFixed(1), cy: Y[n - 1].toFixed(1), r: 3.8, fill: 'var(--on)', stroke: 'var(--card)', 'stroke-width': 2 }));
+    var hv = sv('g', { style: 'display:none;pointer-events:none' }), hl = sv('line', { y1: pt, y2: H - pb, stroke: 'var(--ink2)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }),
+        hd = sv('circle', { r: 4.5, fill: 'var(--on)', stroke: 'var(--card)', 'stroke-width': 2 }), hb = sv('rect', { width: 140, height: 56, rx: 6, fill: 'var(--card)', stroke: 'var(--line)' }),
+        t1 = sv('text', { style: 'fill:var(--ink);font-weight:600' }), t2 = sv('text', {}), t3 = sv('text', {});
+    hv.append(hl, hd, hb, t1, t2, t3);
+    var ov = sv('rect', { x: pl, y: pt, width: W - pl - pr, height: H - pt - pb, fill: 'transparent' });
+    ov.addEventListener('pointermove', function (ev) {
+      var r = svg.getBoundingClientRect(), vx = (ev.clientX - r.left) * W / r.width, bi = 0, bd = 1e9;
+      X.forEach(function (xv, ii) { var dd = Math.abs(xv - vx); if (dd < bd) { bd = dd; bi = ii; } });
+      var q = ap[bi], bx = X[bi] + 12 + 140 > W - pr ? X[bi] - 12 - 140 : X[bi] + 12, by = pt + 6;
+      hv.style.display = '';
+      hl.setAttribute('x1', X[bi]); hl.setAttribute('x2', X[bi]); hd.setAttribute('cx', X[bi]); hd.setAttribute('cy', Y[bi]);
+      hb.setAttribute('x', bx); hb.setAttribute('y', by);
+      t1.setAttribute('x', bx + 9); t1.setAttribute('y', by + 17); t1.textContent = fmtAt(q.t);
+      t2.setAttribute('x', bx + 9); t2.setAttribute('y', by + 33); t2.textContent = 'Trung bình ' + q.v.toFixed(1) + '/' + q.tot + ' máy';
+      t3.setAttribute('x', bx + 9); t3.setAttribute('y', by + 48); t3.textContent = 'Thấp nhất ' + q.mn + ' · cao nhất ' + q.mx;
+    });
+    ov.addEventListener('pointerleave', function () { hv.style.display = 'none'; });
+    svg.append(ov, hv);
+  } else if (ct === 'bar') {
     // Cột: trung bình số máy online trong từng khung giờ (24 giờ: mỗi giờ; 7 ngày: mỗi 6 giờ), rê chuột xem thấp nhất / cao nhất
     var bs = S.range === '24h' ? 3600000 : 21600000, nb = Math.ceil(span / bs), bw = (W - pl - pr) / nb, bk = [];
     pts.forEach(function (p) {
@@ -682,7 +736,8 @@ function issuesOf(x) {
   if (x.resWarn.length) r.push({ sev: x.resCrit ? 3 : 2, text: x.resWarn.join(', ') });
   if (x.eol) r.push({ sev: 1, text: x.os + ' hết hỗ trợ' });
   if (x.agOld) r.push({ sev: 1, text: 'agent bản cũ' });
-  return r.sort(function (a, b) { return b.sev - a.sev; });
+  // Mức "Lưu ý" (chưa bật tường lửa, OS hết hỗ trợ, agent cũ) không đưa vào danh sách "Tất cả" cho gọn; vẫn xem ở các tab riêng
+  return r.filter(function (i) { return i.sev > 1; }).sort(function (a, b) { return b.sev - a.sev; });
 }
 function attentionList(kind) {
   var list;
@@ -769,7 +824,6 @@ function renderDistributions() {
   var c = counts(), tot = c.win + c.lin, m = $('migr'); clear(m);
   if (!tot) return;
   var pct = Math.round(c.lin * 100 / tot), sub = c.win + ' Windows · ' + c.lin + ' Linux';
-  if (c.linOff > 0) sub += ' · ' + c.linOff + ' máy Linux đang offline';
   m.append(h('div', { class: 'h' }, h('b', { text: 'Tỷ lệ Linux / Windows' }), h('b', { text: 'Linux ' + pct + '%' })),
     h('div', { class: 'bar2', role: 'img', 'aria-label': 'Linux ' + pct + '% trên tổng Windows và Linux' },
       h('i', { class: 'lin', style: 'width:' + pct + '%' }), h('i', { class: 'win', style: 'width:' + (100 - pct) + '%' })),
@@ -821,6 +875,11 @@ function sortVal(x, k) {
     case 'sec': return ({ warn: 0, unknown: 1, ok: 2, na: 3 })[x.secState];
   }
 }
+var COLL = (window.Intl && Intl.Collator) ? new Intl.Collator('vi', { numeric: true }) : null;
+function cmp(a, b) {
+  if (COLL && typeof a === 'string' && typeof b === 'string') return COLL.compare(a, b);
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
 function renderTable() {
   S.q = $('q').value.trim().toLowerCase();
   S.status = $('fStatus').value; S.group = $('fGroup').value; S.sec = $('fSec').value; S.eol = $('fEol').checked;
@@ -843,9 +902,9 @@ function renderTable() {
   });
   var k = S.sortKey, dir = S.sortDir;
   rows.sort(function (a, b) {
-    var va = sortVal(a, k), vb = sortVal(b, k);
-    if (va < vb) return -dir; if (va > vb) return dir;
-    return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
+    var c0 = cmp(sortVal(a, k), sortVal(b, k));
+    if (c0) return c0 * dir;
+    return cmp(a.name.toLowerCase(), b.name.toLowerCase());
   });
   S.rows = rows; // danh sách đã lọc và sắp xếp (dùng cho Export)
   // Phân trang: pageSize = 0 nghĩa là hiện tất cả (tối đa 1000 dòng); khi in PDF luôn in tất cả

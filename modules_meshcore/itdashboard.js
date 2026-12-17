@@ -9,6 +9,7 @@
  */
 var PLUGIN = 'itdashboard';
 var running = false;
+var runStart = 0;          // lúc bắt đầu lượt đọc hiện tại: nếu cờ running kẹt quá lâu (hẹn giờ không chạy) thì collect() tự reset
 
 function getMesh(parent) {
     try { if (parent && typeof parent.SendCommand === 'function') return parent; } catch (e) { }
@@ -367,15 +368,17 @@ function runOne(parent, g) {
 
 function next(parent) {
     if (running) return;
-    if (wantAll) { wantAll = false; running = true; cur = 'A'; runOne(parent, 'fws'); return; }
+    if (wantAll) { wantAll = false; running = true; cur = 'A'; runStart = Date.now(); runOne(parent, 'fws'); return; }
     if (!queue) return;
     var g = queue.charAt(0);
     queue = queue.substring(1);
-    running = true; cur = g;
+    running = true; cur = g; runStart = Date.now();
     runOne(parent, g);
 }
 
 function collect(parent, groups) {
+    // Tự chữa: một lượt đọc tối đa 45s (guard 60s). Quá 100s mà cờ vẫn kẹt nghĩa là hẹn giờ đã mất: reset để agent không im lặng mãi, và báo server 'reset' để ghi lại
+    if (running && runStart && Date.now() - runStart > 100000) { running = false; cur = ''; queue = ''; wantAll = false; send(getMesh(parent), { groups: 'f', err: 'reset' }); }
     if (groups == null) { if (cur !== 'A') wantAll = true; next(parent); return; }   // server ở chế độ 'single'
     var g = normGroups(groups), k, add = '';
     for (k = 0; k < g.length; k++) if (queue.indexOf(g.charAt(k)) < 0 && g.charAt(k) !== cur) add += g.charAt(k);   // đang chạy chính nhóm đó thì không xếp thêm
