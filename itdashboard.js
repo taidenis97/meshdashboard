@@ -804,7 +804,9 @@ module.exports.itdashboard = function (parent) {
         try {
             res.set('Cache-Control', 'no-store');
             if (String(req.query.data) === '1') {
-                loadNodes(false, function (err, nodes) {
+                // force=1 (nút Làm mới): bỏ cache 15 giây; chặn lặp quá dày (tối thiểu 3 giây giữa hai lần đọc database)
+                var force = String(req.query.force) === '1' && (Date.now() - cache.t) > 3000;
+                loadNodes(force, function (err, nodes) {
                     if (err) return res.status(500).json({ error: String(err.message || err) });
                     try { res.json(build(user, nodes)); } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
                 });

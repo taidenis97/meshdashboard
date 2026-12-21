@@ -31,6 +31,7 @@ h2{font-size:15px;margin:0 0 12px;font-weight:650}
 .top .meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;color:var(--ink2)}
 button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
 button{cursor:pointer}
+button:disabled{cursor:wait;opacity:.6}
 button:hover{background:var(--soft)}
 .msg{border:1px solid var(--long);border-radius:6px;padding:10px 14px;margin-bottom:14px;background:var(--card)}
 .msg[hidden]{display:none}
@@ -1000,8 +1001,11 @@ function renderAll() { var cc = counts(); $('lAg').textContent = 'Agent cũ / ch
 
 // ---------- tải dữ liệu ----------
 function showError(text) { var e = $('error'); e.textContent = text; e.hidden = false; }
-function load() {
-  return fetch(API, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+function load(force) {
+  // force === true: người dùng bấm Làm mới -> yêu cầu server bỏ cache 15 giây và đọc lại database ngay
+  var manual = (force === true), btn = $('refresh');
+  if (manual) { btn.disabled = true; btn.textContent = 'Đang tải…'; }
+  return fetch(API + (manual ? '&force=1&_=' + Date.now() : ''), { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
     if (r.status === 401 || r.status === 403) throw new Error('auth');
     if (!r.ok) throw new Error('Máy chủ trả về lỗi HTTP ' + r.status);
     return r.json();
@@ -1009,22 +1013,27 @@ function load() {
     if (d.error) throw new Error(d.error);
     S.data = d; $('error').hidden = true; prep(); renderAll();
     var nw = new Date(); $('updated').textContent = 'Ngày ' + nw.getDate() + '/' + (nw.getMonth() + 1) + '/' + nw.getFullYear() + ' · Cập nhật lúc ' + nw.toLocaleTimeString('vi-VN');
+    // Số liệu CPU/RAM do agent gửi theo chu kỳ (mặc định 10 phút) nên bấm Làm mới chưa chắc đổi ngay: hiện mốc số liệu agent mới nhất để biết
+    var newest = 0; S.devs.forEach(function (x) { if (x.mx && x.mx.t > newest) newest = x.mx.t; });
+    if (newest) $('updated').textContent += ' · số liệu agent mới nhất lúc ' + new Date(newest).toLocaleTimeString('vi-VN');
+    if (manual) { btn.textContent = 'Đã làm mới ✓'; setTimeout(function () { btn.textContent = 'Làm mới'; }, 1500); }
   }).catch(function (e) {
     if (e.message === 'auth') showError('Phiên đăng nhập đã hết hạn. Mở MeshCentral, đăng nhập lại rồi bấm Làm mới.');
     else showError('Không tải được dữ liệu: ' + e.message + '. Kiểm tra nhật ký lỗi trong My Server.');
     $('updated').textContent = 'Lần tải gần nhất thất bại';
-  });
+    if (manual) btn.textContent = 'Làm mới';
+  }).then(function () { if (manual) btn.disabled = false; });
 }
 function schedule() {
   if (S.timer) clearInterval(S.timer);
   var s = Number($('auto').value);
-  if (s > 0) S.timer = setInterval(function () { if (!document.hidden) load(); }, s * 1000);
+  if (s > 0) S.timer = setInterval(function () { if (!document.hidden) load(false); }, s * 1000);
 }
 
 try {
   new IntersectionObserver(function (en) { var st = !en[0].isIntersecting && en[0].boundingClientRect.top < 0; $('kpis').classList.toggle('stuck', st); $('stickyTop').classList.toggle('stuck', st); }).observe($('kpiSentinel'));
 } catch (e) { }
-$('refresh').addEventListener('click', load);
+$('refresh').addEventListener('click', function () { load(true); });
 $('auto').addEventListener('change', schedule);
 ['q', 'fStatus', 'fGroup', 'fSec', 'fFam', 'fBl', 'fAg', 'fRes', 'fEol'].forEach(function (id) { $(id).addEventListener(id === 'q' ? 'input' : 'change', function () { S.page = 0; renderTable(); }); });
 try { var sps = localStorage.getItem('itdashboard.pageSize'); if (sps !== null && [0, 10, 20, 50, 100].indexOf(Number(sps)) >= 0) S.pageSize = Number(sps); } catch (e) { }
