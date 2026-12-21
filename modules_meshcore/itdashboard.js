@@ -253,7 +253,12 @@ var WIN_PARTS = {
     f: "$o=Get-CimInstance Win32_OperatingSystem;" +
        "$c=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;" +
        "$r.c=[int]$c;$r.mt=[int64]$o.TotalVisibleMemorySize*1024;$r.mf=[int64]$o.FreePhysicalMemory*1024;" +
-       "$r.u=[int64]((Get-Date)-$o.LastBootUpTime).TotalSeconds;",
+       // u: thời gian bật máy (giây). LastBootUpTime không đổi khi tắt máy bằng Shut down nếu bật Fast Startup (chỉ Restart mới đổi), nên nếu máy đã "chạy" quá 6 giờ
+       // thì lấy thêm sự kiện khởi động gần nhất trong nhật ký System (Kernel-Boot 27: có cả khi khởi động nhanh; EventLog 6005: dịch vụ nhật ký khởi động) và dùng mốc mới hơn.
+       // Máy vừa khởi động thật (< 6 giờ) thì bỏ qua truy vấn nhật ký cho nhẹ. Không có sự kiện hoặc lỗi thì giữ LastBootUpTime như cũ.
+       "$b=$o.LastBootUpTime;" +
+       "if(((Get-Date)-$b).TotalSeconds -gt 21600){try{$e=Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Kernel-Boot','EventLog';Id=27,6005} -MaxEvents 1 -ErrorAction Stop;if($e.TimeCreated -gt $b){$b=$e.TimeCreated}}catch{}};" +
+       "$r.u=[int64]((Get-Date)-$b).TotalSeconds;",
     w: "$r.d=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{n=$_.DeviceID;t=[int64]$_.Size;f=[int64]$_.FreeSpace}});" +
        // Defender: từ v1.0.46 không đọc trên agent nữa (Get-MpComputerStatus nặng nhất); server lấy từ bản ghi node của MeshCentral (n.defender, n.av)
        // rb: đang chờ khởi động lại để hoàn tất cập nhật
