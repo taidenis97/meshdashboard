@@ -1012,10 +1012,10 @@ function load(force) {
   }).then(function (d) {
     if (d.error) throw new Error(d.error);
     S.data = d; $('error').hidden = true; prep(); renderAll();
-    var nw = new Date(); $('updated').textContent = 'Ngày ' + nw.getDate() + '/' + (nw.getMonth() + 1) + '/' + nw.getFullYear() + ' · Cập nhật lúc ' + nw.toLocaleTimeString('vi-VN');
+    var nw = new Date(); 
     // Số liệu CPU/RAM do agent gửi theo chu kỳ (mặc định 10 phút) nên bấm Làm mới chưa chắc đổi ngay: hiện mốc số liệu agent mới nhất để biết
     var newest = 0; S.devs.forEach(function (x) { if (x.mx && x.mx.t > newest) newest = x.mx.t; });
-    if (newest) $('updated').textContent += ' · số liệu agent mới nhất lúc ' + new Date(newest).toLocaleTimeString('vi-VN');
+    if (newest) $('updated').textContent += ' · Số liệu mới nhất lúc ' + new Date(newest).toLocaleTimeString('vi-VN');
     if (manual) { btn.textContent = 'Đã làm mới ✓'; setTimeout(function () { btn.textContent = 'Làm mới'; }, 1500); }
   }).catch(function (e) {
     if (e.message === 'auth') showError('Phiên đăng nhập đã hết hạn. Mở MeshCentral, đăng nhập lại rồi bấm Làm mới.');
