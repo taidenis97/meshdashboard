@@ -836,7 +836,7 @@ function renderDistributions() {
     h('div', { class: 'sub', text: sub }));
 }
 
-var COLS = [['stt', 'STT'], ['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['cpumodel', 'CPU'], ['gpu', 'Card màn hình'], ['mon', 'Màn hình'], ['ip', 'IP'], ['cpu', 'Tải CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Uptime'], ['sec', 'Bảo mật']];
+var COLS = [['stt', 'STT'], ['status', 'Trạng thái'], ['name', 'Tên máy'], ['group', 'Nhóm'], ['os', 'Hệ điều hành'], ['cpumodel', 'CPU'], ['gpu', 'Card màn hình'], ['mon', 'Màn hình'], ['ip', 'IP'], ['cpu', 'Tải CPU'], ['ram', 'RAM'], ['disk', 'Ổ hệ thống'], ['uptime', 'Bật máy'], ['sec', 'Bảo mật']];
 // Độ rộng mỗi cột (% bảng); tổng = 100. Cột ẩn trên màn hình hẹp được chia lại tự động.
 var COLW = { stt: 3.5, status: 6.5, name: 8, group: 5, os: 6, cpumodel: 9, gpu: 9, mon: 9, ip: 7, cpu: 5.5, ram: 6.5, disk: 7, uptime: 5, sec: 13 };
 function renderHead() {
@@ -1070,7 +1070,7 @@ function exportCsv() {
   var admin = S.data.isAdmin, now = S.data.generatedAt;
   var head = ['STT', 'Trạng thái', 'Tên máy', 'Ghi chú', 'Nhóm', 'Hệ điều hành', 'Loại máy', 'CPU', 'Số nhân', 'Số luồng', 'Card màn hình', 'Số màn hình', 'Màn hình', 'IP nội bộ'];
   if (admin) head.push('IP public');
-  head = head.concat(['Tải CPU (%)', 'RAM dùng (%)', 'RAM dùng', 'RAM tổng', 'Ổ hệ thống', 'Ổ trống', 'Ổ tổng', 'Ổ trống (%)', 'Uptime', 'Bảo mật', 'Defender', 'BitLocker C:']);
+  head = head.concat(['Tải CPU (%)', 'RAM dùng (%)', 'RAM dùng', 'RAM tổng', 'Ổ hệ thống', 'Ổ trống', 'Ổ tổng', 'Ổ trống (%)', 'Bật máy', 'Bảo mật', 'Defender', 'BitLocker C:']);
   var lines = [head.map(csvCell).join(',')];
   S.rows.forEach(function (x, i) {
     var m = x.mx, sx = m && m.s, fresh = m && x.mxFresh;
